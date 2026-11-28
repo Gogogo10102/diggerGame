@@ -12,7 +12,7 @@
 |---|---|
 | `npm install` | 처음 한 번 (vite, typescript 설치) |
 | `npm run dev` | 개발 서버 → http://localhost:5173 (저장하면 바로 반영) |
-| `npm test` | 스모크 테스트 약 490개 (브라우저 없이 node로 게임 로직 검사) |
+| `npm test` | 빠진 import 검사(`tools/check-imports.mjs`) + 스모크 테스트 약 490개 (브라우저 없이 node로 게임 로직 검사) |
 | `npm run typecheck` | 타입 검사 |
 | `npm run build` | `dist/` 에 배포용 파일 생성 (Cloudflare Pages가 이걸 올림) |
 | `npm run assets:manifest` | `public/assets` 의 PNG 목록(manifest.json) 다시 만들기 |
@@ -50,6 +50,7 @@ docs/                  plan.md decisions.md
    - 새 모듈을 넣을 때: 들어갈 자리 앞 모듈을 import 하고, 뒤 모듈의 사슬 import 를 새 모듈로 바꿉니다.
    - `state.ts`, `assets.ts`, `sound.ts`(효과음) 는 사슬 밖(누구나 import 가능).
    - 증상: `Cannot access 'X' before initialization` 가 나면 순서 문제입니다.
+   - **다른 모듈의 이름은 꼭 import.** 테스트 빌드는 한 파일로 이어 붙여서 import 를 빠뜨려도 통과하지만, 배포판은 `X is not defined` 로 게임이 멈춥니다(2026-11-29 `atPad`). `npm test` 맨 앞의 `check-imports.mjs` 가 잡아 줍니다.
 
 2. **바뀌는 전역 값은 `S` 에.** 여러 모듈이 다시 대입하는 값(화면 상태, 타이머, 선택 탭 등)은
    `S.xxx` 로 씁니다(`src/game/core/state.ts`). 다른 모듈의 `let` 을 직접 바꿀 수 없기 때문입니다.
