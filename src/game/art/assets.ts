@@ -93,7 +93,8 @@ export async function loadAssets() {
   try {
     if (kitUrl.window) {
       const st = document.documentElement.style;
-      for (const k in kitUrl) st.setProperty("--k-" + k, "url(" + JSON.stringify(kitUrl[k]) + ")");
+      // 절대 주소로: CSS 변수 속 상대 주소는 그 변수를 쓰는 CSS 파일(배포판은 static/ 아래) 기준으로 풀려서 404 가 남
+      for (const k in kitUrl) st.setProperty("--k-" + k, "url(" + JSON.stringify(new URL(kitUrl[k], document.baseURI).href) + ")");
       document.documentElement.classList.add("kit");
     }
   } catch (e) { /* 테스트 환경 */ }
