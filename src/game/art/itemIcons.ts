@@ -15,7 +15,7 @@ export const PAL = [
   { h: "#ffffff", m: "#6ef2d4", l: "#2a9d92" },   // 7 미스릴
 ];
 // 사람 장비 단계 → PAL 색 (이름에 맞춰: 철·강철·금·다이아·미스릴 / 로켓 1~4)
-export const PICK_TIER = [0, 1, 4, 2, 7], ROCKET_TIER = [0, 3, 1, 4, 6];
+export const PICK_TIER = [0, 1, 4, 2, 7], ROCKET_TIER = [0, 0, 3, 1, 4, 6];
 export const GLOW = ["#ffcd3c", "#fff3a8", "#e8ffff", "#b8ffcf", "#ffe9a0", "#ffc0c0", "#e6c8ff", "#ffffff"];
 export const FLAME = [["#ff8a1f", "#ffe066"], ["#ff8a1f", "#ffe066"], ["#ffb040", "#fff3a8"], ["#5ef2ff", "#e8ffff"],
   ["#3ddc84", "#c8ffd8"], ["#ff4d5e", "#ffc8c8"], ["#a45cff", "#ecd4ff"], ["#6ef2d4", "#ffffff"], ["#ffffff", "#6ef2d4"]];
@@ -137,6 +137,12 @@ B.pick = (p, t, c) => {
 B.rocket = (p, t, c) => {
   p(4, 2, 8, 11, "#14151f"); p(5, 3, 6, 9, "#d9453a"); p(5, 3, 2, 9, "#ff7a6b"); p(5, 6, 6, 1, c.m);
   p(5, 13, 2, 2, "#5a6272"); p(9, 13, 2, 2, "#5a6272"); p(5, 15, 2, 1, "#ff8a1f"); p(9, 15, 2, 1, "#ff8a1f");
+  sparkle(p, t, c);
+};
+B.o2 = (p, t, c) => {                                            // 산소통: 세로 통 + 밸브, 띠 색 = 단계
+  p(5, 1, 6, 3, "#14151f"); p(6, 2, 4, 1, "#8b93a6");
+  p(3, 3, 10, 13, "#14151f"); p(4, 4, 8, 11, "#4cc4e6"); p(4, 4, 2, 11, "#9eeaff"); p(10, 4, 2, 11, "#2a8fb0");
+  p(4, 8, 8, 3, c.m); p(4, 8, 8, 1, c.h);
   sparkle(p, t, c);
 };
 B.robot = (p) => {

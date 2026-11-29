@@ -55,7 +55,7 @@ export function updateGas(dt) {
   }
   if (inside && P.dead <= 0) {
     P.fuel = Math.max(0, P.fuel - GAS_DRAIN * dt);
-    if (!P.mech) hurt(GAS_HP * dt, "가스를 마시고", true);      // 사람은 숨을 쉬니 체력도 닳음 (로봇은 밀폐)
+    if (!P.mech) hurt(GAS_HP * dt, "가스를 마시고", true);      // 사람은 숨을 쉬니 산소도 닳음 (로봇은 밀폐)
     if (!S.inGas) say(P.mech ? "가스! 연료가 새요 — 빨리 빠져나가세요" : "가스! 숨이 막혀요 — 빨리 빠져나가세요");
   }
   S.inGas = inside;
@@ -66,9 +66,9 @@ export function updateGas(dt) {
 export const TUT_STEPS = [
   { key: "↓ 키로 곡괭이질! 땅을 파고 내려가 보세요", touch: "아래로 드래그해서 곡괭이로 땅을 파고 내려가 보세요", done: () => P.y / T - SURF >= 4 },
   { key: "광물을 캐 보세요 (반짝이는 돌)", touch: "광물을 캐 보세요 (반짝이는 돌)", done: () => cargoCount() > 0 || (S.acct && S.acct.stats.earned > 0) },
-  { key: "7 키로 사다리를 내리고 ↑ 로 타고 지상으로! (구멍 가장자리에서 구멍 쪽을 보고)", touch: "사다리 슬롯을 눌러 내리고 위로 드래그해 타고 지상으로!", done: () => S.acct && ((S.acct.stats.trips || 0) > 0 || S.acct.stats.earned > 0) },
-  { key: "마을 건물 앞에서 [E] → 판매 탭에서 광물을 팔아요", touch: "마을 건물을 눌러 판매 탭에서 광물을 팔아요", done: () => S.acct && S.acct.stats.earned > 0 },
-  { key: "상점에서 장비를 사서 더 깊이 내려가요!", touch: "상점에서 장비를 사서 더 깊이 내려가요!", done: () => Object.keys(P.items).length > 0 },
+  { key: "↑ 를 꾹 누르면 백팩 로켓으로 날아올라요 — 지상으로!", touch: "위로 드래그해 누르고 있으면 백팩 로켓으로 날아올라요 — 지상으로!", done: () => S.acct && ((S.acct.stats.trips || 0) > 0 || S.acct.stats.earned > 0) },
+  { key: "마을 건물 앞에서 [E] → 창고 탭에서 [화물 모두 팔기]", touch: "마을 건물을 눌러 창고 탭에서 [화물 모두 팔기]", done: () => S.acct && S.acct.stats.earned > 0 },
+  { key: "상점에서 장비를 사서 더 깊이 내려가요!", touch: "상점에서 장비를 사서 더 깊이 내려가요!", done: () => Object.keys(P.items).some((k) => k !== "rocket0") },   // (낡은 백팩 로켓은 처음부터 있으니 빼고)
 ];
 export function updateTutorial(dt) {
   if (!S.acct) return;
@@ -143,60 +143,9 @@ const STEP_AT = { human: [0, 4], mech: [2, 6] };   // 걷기 그림에서 발이
 // 곡괭이 한 번 휘두르는 시간(초). 내리찍을 때마다 이만큼 캔 것으로 침 → 흙(0.35)은 기본 곡괭이(0.5)로 두 번
 export const PICK_SWING = 0.4;
 
-// ---- 사다리: 떨어뜨리면 아래로 한 칸씩 촤라락 펼쳐짐 (빈칸을 따라 최대 len 칸) ----
-//  놓는 자리 (먼저 맞는 것):
-//   1) 바라보는 쪽 발밑 줄이 비어 있음(구멍) → 구멍 가장자리에서 아래로. 맨 윗칸 윗면 = 내가 선 바닥 높이
-//   2) 발밑에 이미 사다리 → 그 사다리 아래 끝에 이어서
-//   3) 떠 있을 때 지금 칸부터 아래로
-//   4) 아래로 펼칠 데가 없으면(구멍 바닥에 갇힘) 지금 칸부터 위로 세움 — 옆으로 내려설 바닥 높이에 닿으면 멈춤
+// ---- 사다리 (2026-11-29 아이템은 없앰): 옛 월드에 이미 깔린 사다리 칸(19)만 남아 있어서 타고 오르내리기는 그대로 둠 ----
 //  사다리 맨 윗칸의 윗면은 발판: 그 위에 설 수 있고 ↓ 를 누르면 다시 타고 내려감
-export const ladderQ = [];                                          // 펼쳐지는 중인 사다리 [{ c, r, left, t, dir }]
-export const LADDER_STEP = 0.045;                                   // 한 칸 펼쳐지는 데 걸리는 시간(초)
-const ladderOk = (c, r) => r >= SURF && c > 0 && c < W - 1 && r < H - 2 && tiles[r * W + c] === 0;
 const isLad = (c, r) => tiles[r * W + c] === 19;
-export function ladderSpot() {
-  const col = Math.floor(P.x / T), row = Math.floor(P.y / T), fc = col + P.facing;
-  if (ladderOk(fc, row + 1) && !solid(fc, row)) return { c: fc, r: row + 1, dir: 1 };
-  if (isLad(fc, row + 1) && !solid(fc, row)) { let r = row + 1; while (r < H - 2 && isLad(fc, r)) r++; if (ladderOk(fc, r)) return { c: fc, r, dir: 1 }; }
-  const feet = Math.floor((P.y + HH + 1) / T);
-  if (isLad(col, feet) || isLad(col, row)) {                        // 사다리 위/중간: 아래 끝에 이어 붙임
-    let r = isLad(col, row) ? row : feet; while (r < H - 2 && isLad(col, r)) r++;
-    if (ladderOk(col, r)) return { c: col, r, dir: 1 };
-  }
-  if (!P.grounded && ladderOk(col, row)) return { c: col, r: row, dir: 1 };
-  if (row >= SURF) {                                                // 위로 세우기: 지금 칸(또는 이미 있는 사다리 꼭대기 위)부터
-    let r = row; while (r > SURF && isLad(col, r)) r--;
-    if (ladderOk(col, r)) return { c: col, r, dir: -1 };
-  }
-  return null;
-}
-// 위로 세울 때: 이 칸 윗면 높이에 옆으로 내려설 바닥이 있으면 여기까지 (그 위 굴 칸까지 채우면 머리가 천장에 막혀 못 내려섬)
-const ladderExit = (c, r) => [-1, 1].some((d) => !solid(c + d, r - 1) && solid(c + d, r));
-export function placeLadder(id) {
-  const c = CONS[id];
-  const spot = ladderSpot();
-  if (!spot) return say(Math.floor(P.y / T) < SURF - 1 ? "사다리는 구멍 가장자리에서 구멍 쪽을 보고 써요" : "여기엔 사다리를 걸 빈 굴이 없어요");
-  P.inv[id]--;
-  ladderQ.push({ c: spot.c, r: spot.r, left: c.len, t: 0, dir: spot.dir });
-  sfx("click");
-  say((spot.dir > 0 ? "사다리 내림!" : "사다리 세움!") + " ↑↓ 로 오르내려요 (남은 " + P.inv[id] + "개)");
-  saveNow(true, true);
-}
-export function updateLadders(dt) {
-  for (let i = ladderQ.length - 1; i >= 0; i--) {
-    const q = ladderQ[i];
-    q.t -= dt;
-    while (q.t <= 0 && q.left > 0) {
-      if (!ladderOk(q.c, q.r)) { q.left = 0; break; }
-      tiles[q.r * W + q.c] = 19; seen[q.r * W + q.c] = 1;
-      sfx("tick", { pitch: 0.7 + (q.left % 4) * 0.08, vol: 0.5 });
-      q.left--; q.t += LADDER_STEP;
-      if (q.dir < 0 && ladderExit(q.c, q.r)) q.left = 0;
-      q.r += q.dir || 1;
-    }
-    if (q.left <= 0 || !ladderOk(q.c, q.r)) { ladderQ.splice(i, 1); sfx("land", { vol: 0.35 }); }
-  }
-}
 export const onLadder = () => {
   const c = Math.floor(P.x / T);
   return isLad(c, Math.floor(P.y / T)) || isLad(c, Math.floor((P.y + HH - 1) / T));
@@ -251,7 +200,7 @@ export function updateGarageDoor(dt) {
   const want = P.items.robot && P.y < SURF * T && Math.abs(P.x - cx) < 2.5 * T ? 1 : 0;
   const d = S.garDoor || 0;
   if (want !== S.garWant) { if (S.garWant !== undefined && d !== want) sfx("shutter"); S.garWant = want; }
-  S.garDoor = want > d ? Math.min(1, d + dt / 0.45) : Math.max(0, d - dt / 0.45);
+  S.garDoor = want > d ? Math.min(1, d + dt / 0.45) : want < d ? Math.max(0, d - dt / 0.45) : d;   // (다 열린 뒤에 1 ↔ 0.98 로 떨리던 것 고침)
 }
 export function toggleMech() {
   if (!atGarage()) return false;
@@ -281,14 +230,13 @@ export function useConsumable(id) {
   S.hotPress = { id, t: performance.now() };                       // 단축 슬롯이 잠깐 눌린 모양으로
   if (c.kind === "support") return placeSupport(id);
   if (!((P.inv[id] || 0) > 0)) return say(c.name + "이(가) 없어요! 아이템 상점에서 구매하세요");
-  if (c.kind === "ladder") return placeLadder(id);
   if (c.kind === "recall") return useRecall(id);
   if (c.kind === "heal") {                                          // 구급상자: 체력 회복
-    if (P.hp >= maxHp() - 0.5) return say("체력이 이미 가득해요");
+    if (P.hp >= maxHp() - 0.5) return say("산소가 이미 가득해요");
     const got = healHp(maxHp() * c.frac);
     P.inv[id]--;
     sfx("heal");
-    floaters.push({ x: P.x, y: P.y - 30, text: "체력 +" + Math.round(got), color: "#ff8fa0", life: 1.2 });
+    floaters.push({ x: P.x, y: P.y - 30, text: "산소 +" + Math.round(got), color: "#9eeaff", life: 1.2 });
     return say(c.name + " 사용! (남은 " + P.inv[id] + "개)");
   }
   if (c.kind === "fuel") {
@@ -310,13 +258,17 @@ export function useConsumable(id) {
   }
   saveNow(true, true);
 }
-// ---- 체력 (2026-11-28) ----
+// ---- 산소 (2026-11-28 체력 → 2026-11-29 산소. 값은 P.hp · 최대 maxHp() 이름 그대로) ----
+// 땅속에 있으면 초당 O2_DRAIN × (1 + 깊이 m / O2_DEPTH) 씩 줄어듦(로봇은 밀폐 조종석이라 O2_MECH 배). 지상에선 TOWN_HEAL 로 차오름
+//   기본 100 이면 얕은 곳(0~60m) 약 3분 · 450m 약 1분 반 · 1900m 약 30초 → 산소통(o2_1~6, 최대 900)을 끼고 내려감
+// 아래 피해들도 산소를 깎음(충격에 숨이 턱 막힘)
 // 다치는 곳: 높은 곳에서 떨어짐 · 폭발 · 가스(사람). 로봇에 타고 있으면 로봇 장갑이 ROBOT_ARMOR 만 받음
 // 낙하(2026-11-28 완화): 마지막으로 추진·점프·사다리를 놓은 높이부터 잰 칸 수. 사람은 SAFE_FALL 칸, 로봇은 SAFE_FALL_MECH 칸까지 안전,
 //   그 위로 칸당 FALL_DMG(로봇은 절반 × 장갑 40% = 칸당 1). 떨어지다 추진(로켓)을 켜면 거기서 다시 잼 → 브레이크 잡고 내리면 안 다침
 // 0 이 되면 쓰러짐 → 연료 고갈과 같은 구조(화물 잃고 마을로). 지상(마을)에선 빨리 차오름, 구급상자로도 회복
+export const O2_DRAIN = 0.45, O2_DEPTH = 300, O2_MECH = 0.4, O2_LOW = 0.25;
 export const SAFE_FALL = 6, SAFE_FALL_MECH = 12, FALL_DMG = 5, ROBOT_ARMOR = 0.4, BLAST_DMG = 35, GAS_HP = 6, TOWN_HEAL = 25;
-S.hurtT = 0; S.hurtFlash = 0; S.fallTop = null; S.cargoPop = null; S.cargoGain = null; S.hotTop = 0;
+S.hurtT = 0; S.hurtFlash = 0; S.fallTop = null; S.cargoPop = null; S.cargoGain = null; S.hotTop = 0; S.o2Warn = false; S.o2BeepT = 0; S.o2Off = false;
 export function hurt(n, why, raw) {                              // raw: 무적 시간 없이 조금씩 (가스)
   if (P.dead > 0 || (!raw && S.hurtT > 0)) return 0;
   const d = n * (P.mech ? ROBOT_ARMOR : 1);
@@ -335,6 +287,7 @@ export function faint(why) {
   saveNow(true);
   say((why ? why + " " : "") + "쓰러졌어요! 구조 중... (화물 손실)");
 }
+export const o2Rate = () => { const m = Math.max(0, Math.floor(P.y / T) - SURF); return Math.floor(P.y / T) < SURF ? 0 : O2_DRAIN * (1 + m / O2_DEPTH) * (P.mech ? O2_MECH : 1); };   // 초당 줄어드는 산소
 export function healHp(n) { const was = P.hp; P.hp = Math.min(maxHp(), P.hp + n); return P.hp - was; }
 // 약한 광물이 부서짐: 아무것도 안 남고 반짝이는 가루만. 처음 몇 번은 안내 (사람으로 캐야 해요)
 export function shatterOre(id, c, r, quiet) {
@@ -456,9 +409,16 @@ export function update(dt) {
     if (P.dead <= 0) respawn();
     return;
   }
-  if (P.hp < maxHp() && Math.floor(P.y / T) < SURF) healHp(TOWN_HEAL * dt);   // 마을(지상)에서는 빨리 차오름
+  if (Math.floor(P.y / T) < SURF) { if (P.hp < maxHp()) healHp(TOWN_HEAL * dt); S.o2Warn = false; }   // 마을(지상)에서는 빨리 차오름
+  else if (!S.o2Off) {                                                // 땅속: 숨 쉬는 만큼 산소가 줄어듦 (깊을수록 빨리). S.o2Off = 테스트에서 끔
+    P.hp = Math.max(0, P.hp - o2Rate() * dt);
+    if (P.hp / maxHp() < O2_LOW) {
+      if (!S.o2Warn) { S.o2Warn = true; say("산소가 얼마 안 남았어요! 지상으로 올라가세요"); }
+      S.o2BeepT = (S.o2BeepT || 0) - dt; if (S.o2BeepT <= 0) { S.o2BeepT = 1.2; sfx("warn"); }
+    }
+    if (P.hp <= 0) { faint("산소가 다 떨어져"); return; }
+  }
 
-  updateLadders(dt);
   const dir = (R_() ? 1 : 0) - (L_() ? 1 : 0);
   if (dir !== 0) P.facing = dir;
   // 사람은 로봇보다 조금 느리고(궤도 강화 없음), 로봇은 궤도 단계만큼 빨라짐
@@ -703,7 +663,6 @@ export function useRecall(id) {
   for (let i = 0; i < 18; i++) floaters.push({ x: fx + (Math.random() - 0.5) * 40, y: fy - Math.random() * 40, text: "*", color: i % 2 ? "#fff6b4" : "#9fd8ff", life: 0.6 + Math.random() * 0.5 });
   P.x = 6 * T + T / 2; P.y = SURF * T - HH - 1;
   P.vx = P.vy = 0; P.climbing = false; S.rocketOn = false; S.dig = null; S.inShop = true; S.lastRevealKey = ""; S.graceT = 1; S.fallTop = null;
-  ladderQ.length = 0;
   sfx("levelup");
   floaters.push({ x: P.x, y: P.y - 40, text: "마을 도착!", color: "#ffd34d", life: 1.4 });
   say("마을 귀환서를 읽었어요! (남은 " + P.inv[id] + "개)");
@@ -764,7 +723,6 @@ export function useTele() {
   for (let i = 0; i < 16; i++) floaters.push({ x: P.x + (Math.random() - 0.5) * 40, y: P.y - Math.random() * 40, text: "*", color: i % 2 ? "#b8a8ff" : "#9fd8ff", life: 0.5 + Math.random() * 0.5 });
   P.x = (to.c + 0.5) * T; P.y = (to.r + 1) * T - HH - 1;
   P.vx = P.vy = 0; P.climbing = false; S.rocketOn = false; S.dig = null; S.lastRevealKey = ""; S.graceT = 1; S.fallTop = null;
-  ladderQ.length = 0;
   if (S.acct) S.acct.stats.teleports = (S.acct.stats.teleports || 0) + 1;
   sfx("teleport");
   floaters.push({ x: P.x, y: P.y - 40, text: to.r < SURF ? "지상 도착!" : (to.r - SURF) + "m 도착!", color: "#b8a8ff", life: 1.4 });
