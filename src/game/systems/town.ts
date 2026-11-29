@@ -6,7 +6,7 @@ import { ORE_GEN } from "../core/world.ts";
 import { P } from "../core/player.ts";
 import { S } from "../core/state.ts";
 import { STAT, equipNew, equipToggle, maxFuel, oreMean, recalcStats, say, teleId, worn } from "../core/stats.ts";
-import { CATS, ITEMS, LV_MAX, itemLv, lvCost, reqMet } from "../data/items.ts";
+import { CATS, ITEMS, LV_MAX, itemLv, lvCost, lvNext, reqMet } from "../data/items.ts";
 import { RECIPE_CATS } from "../data/recipes.ts";
 import { saveNow } from "../save/account.ts";
 import { BARS, barValue, isBar, matHave, matName, matTake } from "./furnace.ts";
@@ -96,8 +96,8 @@ export function levelUp(id) {
   P.money -= c;
   P.lv[id] = lv + 1;
   recalcStats();
-  const nx = CATS.find((cat) => cat.ids.includes(id)).ids.find((k) => ITEMS[k].req === id);
-  if (P.lv[id] >= LV_MAX && nx) { say(it.name + " Lv." + LV_MAX + "! 다음 장비 " + ITEMS[nx].name + " 이(가) 열렸어요"); sfx("levelup"); }
+  const nx = lvNext(id);
+  if (P.lv[id] >= LV_MAX && nx) { say(it.name + " Lv." + LV_MAX + "! [강화]로 " + ITEMS[nx].name + " 으로 넘어갈 수 있어요"); sfx("levelup"); }
   else { say(it.name + " Lv." + P.lv[id]); sfx("buy"); }
   saveNow(true, true);
 }
@@ -114,7 +114,11 @@ export function buyItem(id) {
     saveNow(true, true);
     return;
   }
-  if (it.lv && P.items[id]) return levelUp(id);     // 레벨 장비: 또 사면 레벨 업
+  if (it.lv && P.items[id]) {                       // 레벨 장비: 또 사면 레벨 업 · Lv.100 이면 [강화] = 같은 줄의 다음 장비를 삼
+    const nx = lvNext(id);
+    if (itemLv(id) >= LV_MAX && nx && !P.items[nx]) return buyItem(nx);
+    return levelUp(id);
+  }
   if (P.items[id]) {                                // 가진 장비: 장착 (상점 버튼 '장착')
     if (worn(id)) return townFail("이미 장착 중이에요");
     const err = equipToggle(id);
@@ -123,7 +127,7 @@ export function buyItem(id) {
     saveNow(true, true);
     return;
   }
-  if (!reqMet(id)) return townFail(it.req === "robot" ? "먼저 차고에서 로봇을 사야 해요" : ITEMS[it.req].lv ? ITEMS[it.req].name + " 을(를) Lv." + LV_MAX + " 까지 올려야 열려요" : "먼저 " + ITEMS[it.req].name + " 구매 필요");
+  if (!reqMet(id)) return townFail(it.req === "robot" ? "먼저 차고에서 로봇을 사야 해요" : ITEMS[it.req].lv ? ITEMS[it.req].name + " 을(를) Lv." + LV_MAX + " 까지 올려야 강화할 수 있어요" : "먼저 " + ITEMS[it.req].name + " 구매 필요");
   if (P.money < it.cost) return townFail("돈이 부족합니다 (" + won(it.cost) + " 필요)");
   P.money -= it.cost;
   P.items[id] = true;
