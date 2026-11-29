@@ -2,7 +2,7 @@
 import "./util.ts";   // 실행 순서 보장: 바로 앞 모듈을 먼저 실행 (docs/decisions.md 참고)
 import { BLD_FX, GARAGE_FX, GARAGE_IMG, SIGN_IMG, fxText, plinthLow, plinthTop } from "../art/buildings.ts";
 import { FLAME, GLOW, itemIcon } from "../art/itemIcons.ts";
-import { CLOUDS, DIRT_VAR, ICON, ORE_SPR, ORE_HI_SPARK, ORE_FLECK_SPARK, ORE_FLECK_BOX, SKY, SPARK_ORES, backTiles, bedrock, cloudImg, cracks, decoFor, dirtTiles, oreIcon, getMiner, MINER_SZ, MINER_BOX, grassTiles, hardTiles, hv, sprite, stoneTiles, sunImg, chestTile, caveBack, caveTop, caveBot, wangTiles, wangBlock, treeImgs, dirtOver, DIRT_OVER, CHAR_IDS, gasTile, CAVE_BOT_BY_LAYER, CAVE_BOT_GLOW, ladderTile, PLAYER_IMG, PLAYER_ANIM, PLAYER_MINE_CELLS, PLAYER_MINE_DOWN_CELLS, ROCKET_CELLS, ROCKET_NOZZLE, playerCell, PGRIP, playerFrame, pickImg, mechFrame, MECH_IMG, MCX, MFT, MSZ, PSZ } from "../art/sprites.ts";
+import { CLOUDS, DIRT_VAR, ICON, ORE_SPR, ORE_HI_SPARK, ORE_FLECK_SPARK, ORE_FLECK_BOX, SKY, SKY_SPAN, HILLS, PINE, SPARK_ORES, backTiles, bedrock, cloudImg, cracks, decoFor, dirtTiles, oreIcon, getMiner, MINER_SZ, MINER_BOX, grassTiles, hardTiles, hv, sprite, stoneTiles, sunImg, chestTile, caveBack, caveTop, caveBot, wangTiles, wangBlock, treeImgs, dirtOver, DIRT_OVER, CHAR_IDS, gasTile, CAVE_BOT_BY_LAYER, CAVE_BOT_GLOW, ladderTile, PLAYER_IMG, PLAYER_ANIM, PLAYER_MINE_CELLS, PLAYER_MINE_DOWN_CELLS, ROCKET_CELLS, ROCKET_NOZZLE, playerCell, PGRIP, playerFrame, pickImg, mechFrame, MECH_IMG, MCX, MFT, MSZ, PSZ } from "../art/sprites.ts";
 import { AS, B_CRAFT, B_FURN, B_SHOP, BUILD_COLS, H, HH, layerOf, LAYERS, MINE_COL, ORE_COL, ORE_ORDER, PX, SURF, T, TILE, W, cnum, won } from "../core/config.ts";
 import { P } from "../core/player.ts";
 import { S } from "../core/state.ts";
@@ -264,20 +264,44 @@ export function draw() {
   }
   const surfY = Math.floor(SURF * T - camY);
 
-  // 하늘
-  const bh = Math.ceil(vh / SKY.length);
-  for (let i = 0; i < SKY.length; i++) { ctx.fillStyle = SKY[i]; ctx.fillRect(0, i * bh, vw, bh); }
+  // 하늘: 지평선(surfY)에서 위로 올라갈수록 크림 → 청회색 띠 (해질녘, 마을 건물 그림의 따뜻한 톤)
+  if (surfY > 0) {
+    ctx.fillStyle = SKY[0]; ctx.fillRect(0, 0, vw, Math.min(vh, surfY));
+    const nb = SKY.length, bh = Math.ceil(SKY_SPAN / nb);
+    for (let i = 0; i < nb - 1; i++) {                          // i = 0 이 지평선 바로 위
+      const y1 = surfY - i * bh, y0 = Math.max(0, y1 - bh);
+      if (y1 <= 0 || y0 >= vh) continue;
+      ctx.fillStyle = SKY[nb - 1 - i]; ctx.fillRect(0, y0, vw, Math.min(vh, y1) - y0);
+    }
+  }
   const sunY = 70 + Math.round(-camY * 0.1);
-  if (sunY + 64 < surfY) ctx.drawImage(sunImg, vw - 160, sunY, 64, 64);
+  if (sunY + 64 < surfY) {                                       // 해 + 따뜻한 번짐 (2px 도트 동심원)
+    const sx = vw - 160 + 32, sy = sunY + 32;
+    for (const [r, a] of [[56, 0.07], [46, 0.09], [38, 0.12]]) { ctx.globalAlpha = a; ctx.fillStyle = "#ffd9a0"; ctx.fillRect(sx - r, sy - r + 8, r * 2, r * 2 - 16); ctx.fillRect(sx - r + 8, sy - r, r * 2 - 16, r * 2); }
+    ctx.globalAlpha = 1;
+    ctx.drawImage(sunImg, vw - 160, sunY, 64, 64);
+  }
   if (surfY > 0) {                                               // 먼 산과 언덕(시차 스크롤)
-    for (const m of [{ k: 0.08, col: "#a9cfe9", top: "#7aa8d0", h: 78, f: 0.011, a: 1 }, { k: 0.18, col: "#86b9a4", top: "#5a8a74", h: 46, f: 0.018, a: 2.3 }]) {
+    for (const m of HILLS) {
       for (let x = 0; x < vw; x += 4) {
         const wx = x + camX * m.k;
         const h = Math.round(m.h * (0.55 + 0.25 * Math.sin(wx * m.f + m.a) + 0.2 * Math.sin(wx * m.f * 2.7 + m.a * 1.9)) / 4) * 4;
         ctx.fillStyle = m.col; ctx.fillRect(x, surfY - h, 4, h);
         ctx.fillStyle = m.top; ctx.fillRect(x, surfY - h, 4, 4);                    // 능선 윤곽 (맵 스타일: 굵은 테)
+        if (m === HILLS[1]) {                                                        // 가까운 언덕 능선에 소나무 실루엣 (칸 위치로 정해짐)
+          const wc = Math.floor(wx / 4);
+          if (wc % 9 === 0 && hv(wc, 41) % 3 !== 0) {
+            const ph = 16 + (hv(wc, 43) % 3) * 8;                                    // 높이 16 · 24 · 32
+            for (let k = 0; k < ph; k += 4) { const w = 4 + (Math.round(k / ph * 12) & ~3); ctx.fillStyle = PINE.body; ctx.fillRect(x - (w >> 1), surfY - h - ph + k, w, 4); }   // 위는 뾰족, 아래로 갈수록 넓은 층
+            ctx.fillStyle = PINE.hi; ctx.fillRect(x - 2, surfY - h - ph, 4, 4);
+            ctx.fillStyle = PINE.body; ctx.fillRect(x - 2, surfY - h, 4, 4);                // 줄기
+          }
+        }
       }
     }
+    const g = ctx.createLinearGradient(0, surfY - 56, 0, surfY);   // 지평선 안개 (먼 산이 땅에 스며듦)
+    g.addColorStop(0, "rgba(226,207,166,0)"); g.addColorStop(1, "rgba(226,207,166,0.28)");
+    ctx.fillStyle = g; ctx.fillRect(0, Math.max(0, surfY - 56), vw, Math.min(56, surfY));
   }
   const span = vw + 240;
   for (const c of CLOUDS) {

@@ -440,7 +440,14 @@ export const sunImg = sprite(16, 16, (p) => {
   p(5, 3, 6, 10, "#ffe066"); p(3, 5, 10, 6, "#ffe066"); p(4, 4, 8, 8, "#ffe066");
 });
 export const CLOUDS = [{x:60,y:50,s:3},{x:340,y:110,s:4},{x:620,y:40,s:3},{x:880,y:130,s:5},{x:1150,y:70,s:3},{x:1400,y:100,s:4}];
-export const SKY = ["#4aafff", "#5cbaff", "#6ec4ff", "#82cdff", "#98d8ff", "#b2e3ff"];   // 맵 스타일 A: 또렷한 하늘 띠
+// 하늘 (2026-11-30, 마을 건물 그림의 따뜻한 갈색·돌회색에 맞춰 해질녘 톤): 위(높은 곳, 차분한 청회색) → 아래(지평선, 따뜻한 크림). 띠마다 또렷하게
+export const SKY = ["#3f5a7c", "#4c6a8a", "#5d7b97", "#728ea4", "#8ba3b1", "#a8b7b4", "#c8c9b0", "#e2cfa6"];
+export const SKY_SPAN = 560;                               // 지평선에서 이만큼 위까지 띠가 바뀌고, 더 위는 맨 위 색
+export const HILLS = [                                     // 먼 산 · 가까운 언덕 · 소나무 (시차 스크롤)
+  { k: 0.08, col: "#8c98ac", top: "#6a7790", h: 78, f: 0.011, a: 1 },
+  { k: 0.18, col: "#68785c", top: "#46563f", h: 46, f: 0.018, a: 2.3 },
+];
+export const PINE = { body: "#34452f", hi: "#4a5f3f" };
 
 // 상점 건물 (112x48 아트 = 7x3 타일). 지붕 색만 바꿔서 두 건물을 만듦
 export function makeShop(roofA, roofB, roofC) {
