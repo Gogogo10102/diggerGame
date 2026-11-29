@@ -12,8 +12,17 @@ export const gg = gridCv.getContext("2d");
 S.gridImg = gg.createImageData(1, 1); S.skyL = new Float32Array(1);
 export const lightCv = document.createElement("canvas");
 export const lg = lightCv.getContext("2d");
+// 아래 안전 영역(아이폰 홈 막대): 전체화면 앱으로 열면 화면이 막대 밑까지 내려와 단축칸이 가려지므로 그만큼 캔버스를 줄임
+function safeBottom() {
+  try {
+    const d = document.body.appendChild(document.createElement("div"));
+    d.style.cssText = "position:fixed;left:0;bottom:0;width:0;height:env(safe-area-inset-bottom,0px);visibility:hidden;pointer-events:none";
+    const h = d.getBoundingClientRect().height || 0; d.remove();
+    return h > 0 && h < 80 ? Math.round(h) : 0;
+  } catch (e) { return 0; }
+}
 export function resize() {
-  cv.width = Math.max(1, innerWidth || document.documentElement.clientWidth || 1); cv.height = Math.max(1, innerHeight || document.documentElement.clientHeight || 1);
+  cv.width = Math.max(1, innerWidth || document.documentElement.clientWidth || 1); cv.height = Math.max(1, (innerHeight || document.documentElement.clientHeight || 1) - safeBottom());
 }
 addEventListener("resize", resize); resize();
 // ---- 글꼴 ----

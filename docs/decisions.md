@@ -352,3 +352,11 @@
   이제 남은 조각을 `player.minerFrac`({ id: 0~1 })에 두고 다음 받기에 더함(옛 세이브는 빈 것, 0~1 밖·모르는 광물은 버림).
 - 자동 채굴기 창은 열어 둔 동안 1초마다 '쌓인 것'을 다시 셈(버튼은 그대로 둬서 누르는 중에 안 바뀜, 다른 창·닫기면 멈춤 — `S.ovRoot`).
 - 테스트 하네스의 게임 안 `Date.now` 는 가짜 `performance.now` 를 따라감 → `run(n)` 만큼 실제 시각도 흐르고, `wait(ms)` 는 화면이 안 도는 동안을 흉내.
+
+## 2026-11-29 전체화면 (feat/fullscreen)
+- 카카오톡 링크로 열면 인앱 브라우저의 위·아래 막대가 화면을 먹음. **메뉴·설정에 [전체화면] 버튼**(`fsButton`, menu.ts).
+  안드로이드·PC 는 Fullscreen API 로 바로(가로 잠금은 되면 걸고 안 되면 그대로). **아이폰은 웹이 전체화면을 못 켬**(사파리·카카오톡 안 브라우저 모두) → 버튼이 '홈 화면에 추가' 안내 창(`renderFullscreenHelp`, 카카오톡이면 '다른 브라우저로 열기'부터)을 띄움.
+- 홈 화면에 추가해 연 앱이 전체화면: `public/manifest.webmanifest`(display fullscreen) + `index.html` 의 apple-mobile-web-app 메타 + `public/icons/`(곡괭이 아이콘, 도트 정수배). 상태 막대는 `black`(내용이 막대 밑으로 안 들어가게).
+  앱으로 연 상태(`display-mode`·`navigator.standalone`)에서는 버튼을 숨김. 세이브는 같은 주소·같은 저장소라 이어지지만, **사파리 저장소와 홈 화면 앱 저장소는 따로**일 수 있어 처음 한 번 '저장 코드 내보내기'로 옮기는 게 안전.
+- 아이폰 홈 막대 높이(`env(safe-area-inset-bottom)`)만큼 캔버스 높이를 줄임(`safeBottom`, util.ts) → 단축칸이 가려지지 않음. 가로 화면 옆 노치(좌우 안전 영역)는 아직 안 다룸.
+

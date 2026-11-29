@@ -1015,6 +1015,18 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   await t60.click("−"); ok(t60.ev("sfxVol") === 5 && t60.ev("lsGet('sfx')") === "5", "설정: 효과음 크기 줄이기 + 기기에 저장");
   await t60.click("효과음: 켜짐"); ok(t60.ev("sfxVol") === 0, "효과음 끄기");
   await t60.click("효과음: 꺼짐"); ok(t60.ev("sfxVol") === 6, "효과음 다시 켜기");
+  // 전체화면 (2026-11-29): 지원 안 하는 브라우저(아이폰)는 '홈 화면에 추가' 안내, 지원하면 Fullscreen API
+  ok(t60.texts().some((x) => x === "전체화면: 꺼짐"), "설정에 전체화면 버튼");
+  await t60.click("전체화면: 꺼짐"); ok(t60.texts().some((x) => x === "전체화면으로 하기") && t60.texts().some((x) => x.includes("홈 화면에 추가")), "전체화면을 못 쓰는 브라우저는 홈 화면 추가 안내");
+  await t60.click("뒤로"); ok(t60.texts().some((x) => x === "설정"), "안내에서 뒤로 = 설정");
+  t60.ev("globalThis.__fsReq = 0; globalThis.__de = document.documentElement; if (!__de) document.documentElement = {}; document.fullscreenEnabled = true; document.documentElement.requestFullscreen = async () => { __fsReq++; document.fullscreenElement = document.documentElement; }");
+  await t60.click("전체화면: 꺼짐"); await t60.tick();
+  ok(t60.ev("__fsReq") === 1 && t60.texts().some((x) => x === "전체화면: 켜짐"), "전체화면 지원 브라우저는 바로 전체화면으로");
+  t60.ev("document.exitFullscreen = async () => { document.fullscreenElement = null; }");
+  await t60.click("전체화면: 켜짐"); await t60.tick();
+  ok(t60.texts().some((x) => x === "전체화면: 꺼짐"), "다시 누르면 전체화면 끔");
+  t60.ev("delete document.fullscreenEnabled; delete document.documentElement.requestFullscreen; if (!__de) delete document.documentElement; delete document.exitFullscreen; delete document.fullscreenElement");
+  ok(["manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"].every((f) => require("fs").existsSync(require("path").join(__dirname, "../public", f))) && /apple-mobile-web-app-capable/.test(require("fs").readFileSync(require("path").join(__dirname, "../index.html"), "utf8")), "홈 화면 앱용 manifest·아이콘·메타 태그");
   ok(t60.ev("Object.keys(assetTable()).filter((k) => k.startsWith('items/')).length") >= 88, "아이템 아이콘 그림 파일 연결");
 
   // ---- 고해상도 그림 ----
