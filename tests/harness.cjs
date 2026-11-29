@@ -68,6 +68,9 @@ function boot(path, opts = {}) {
     console, setTimeout, clearTimeout, btoa, atob, TextEncoder, TextDecoder,
   };
   vm.createContext(sandbox);
+  // 가짜 시계: 게임 안의 Date.now 도 performance.now(프레임마다 16.7ms)를 따라감 → 실제 시각 기준 기능(용광로·자동 채굴기)도
+  // run(n) 만큼 시간이 흐르고, wait(ms) 로 화면이 안 도는 동안(탭 숨김·게임 끔) 시간이 지난 것도 흉내 냄
+  vm.runInContext("(() => { const t0 = Date.now(); Date.now = () => t0 + Math.floor(performance.now()); })()", sandbox);
   vm.runInContext(code, sandbox);
 
   const t = {
@@ -79,6 +82,7 @@ function boot(path, opts = {}) {
       canvasHandlers[type]({ pointerId: id, pointerType: "touch", clientX: x, clientY: y, preventDefault() {} }),
     frame: () => { now += 16.7; drawn = []; const f = rafCb; rafCb = null; f(now); },
     run: (n) => { for (let i = 0; i < n; i++) t.frame(); },
+    wait: (ms) => { now += ms; },                     // 프레임 없이 시간만 흐름 (다음 frame() 에서 한꺼번에)
     tick: async (n = 4) => { for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r)); },
     all: () => walk(body),
     find: (pred) => walk(body).find(pred),

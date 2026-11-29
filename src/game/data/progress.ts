@@ -161,7 +161,10 @@ export function initProgress(d) {                               // 저장 데이
   if (!Number.isFinite(xp) || xp < 0) { xp = 0; for (const id in XP_ORE) xp += ((S.acct.stats.mined[id] || 0) * XP_ORE[id]); }
   S.acct.xp = xp;
   const f = (d.furnace && typeof d.furnace === "object") ? d.furnace : {};
-  S.acct.furnace = { lv: Math.max(1, Math.min(FURNACE_LV.length - 1, (f.lv | 0) || 1)), q: [], skill: Math.max(0, Math.min(SKILL_COST.length, f.skill | 0)) };   // skill: 제련 숙련 (예전 세이브엔 없음 → 0)
+  // at: 재련을 마지막으로 계산한 실제 시각(ms, 2026-11-29). 없으면(옛 세이브) 저장한 때부터 → 꺼 둔 동안 밀린 만큼 첫 프레임에 완성
+  const now = Date.now(), fat = Number(f.at), upd = Number(d.updated);
+  const at = Number.isFinite(fat) && fat > 0 ? Math.min(now, fat) : Number.isFinite(upd) && upd > 0 ? Math.min(now, upd) : now;
+  S.acct.furnace = { lv: Math.max(1, Math.min(FURNACE_LV.length - 1, (f.lv | 0) || 1)), q: [], skill: Math.max(0, Math.min(SKILL_COST.length, f.skill | 0)), at };   // skill: 제련 숙련 (예전 세이브엔 없음 → 0)
   if (Array.isArray(f.q)) for (const j of f.q.slice(0, FURNACE_LV[S.acct.furnace.lv].cap)) {
     if (j && BARS[j.m]) S.acct.furnace.q.push({ m: j.m, left: Math.max(0, Math.min(BARS[j.m].time, Number.isFinite(Number(j.left)) ? Number(j.left) : BARS[j.m].time)) });
   }

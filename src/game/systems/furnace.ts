@@ -15,7 +15,7 @@ import { stashCargo, touch } from "./input.ts";
 import { keysReset } from "../ui/overlay.ts";
 
 // =====================================================================
-//  용광로: 원석 2개 + 석탄을 넣으면 시간이 지나 주괴 1개가 됩니다(플레이 중이면 광산에 있어도 진행).
+//  용광로: 원석 10개 + 석탄을 넣으면 시간이 지나 주괴 1개가 됩니다(실제 시각 기준 — 다른 창·게임을 꺼 둔 동안에도 진행).
 //  제작소의 금속 재료는 원석이 아니라 주괴로 받습니다. 보석(에메랄드·다이아·루비)은 원석 그대로.
 // =====================================================================
 export const ORE_PER_BAR = 10;                                   // 주괴 하나 = 원석 10개 (2026-11-28 방치형 개편: 한 번에 여러 개 캐서 2 → 10)
@@ -129,6 +129,7 @@ export function furnaceSmelt(m, n) {
   if (byCoal <= 0) return "석탄이 부족해요 (주괴 1개에 " + B.coal + "개)";
   P.stash[B.ore] -= k * ORE_PER_BAR; if (P.stash[B.ore] <= 0) delete P.stash[B.ore];
   P.stash[6] -= k * B.coal; if (P.stash[6] <= 0) delete P.stash[6];
+  if (F.q.length) furnaceTick(); else F.at = Date.now();          // 비어 있었으면 지금부터 셈
   for (let i = 0; i < k; i++) F.q.push({ m, left: B.time });
   saveNow(true, true);
   return B.name + " " + k + "개 재련 시작!";
@@ -160,35 +161,61 @@ export function furnaceUpgrade() {
   const F = S.acct.furnace, nx = FURNACE_LV[F.lv + 1];
   if (!nx) return "이미 최고 단계예요";
   if (P.money < nx.cost) return "돈이 부족해요 (" + won(nx.cost) + ")";
+  furnaceTick();                                                   // 지금까지는 예전 속도로 계산해 두고 강화
   P.money -= nx.cost; F.lv++;
   saveNow(true, true);
   return "용광로 Lv." + F.lv + " 강화 완료!";
 }
 S.furnaceAnnounce = 0; S.furnaceFails = 0; S.furnaceSel = 0;
-export function updateFurnace(dt) {
-  if (!S.acct || !S.acct.furnace || !S.acct.furnace.q.length) return;
-  const F = S.acct.furnace, L = FURNACE_LV[F.lv], job = F.q[0];
-  if (Math.random() < dt * 5) spawn((BUILD_COLS[B_FURN][1] + 0.3) * T + (Math.random() - 0.5) * 30, (SURF - 0.7) * T, (Math.random() - 0.5) * 60, -60 - Math.random() * 80, 0.6, Math.random() < 0.5 ? "#ffd34d" : "#ff8a1f", 2, 200);
-  job.left -= dt * L.speed;
-  if (job.left > 0) return;
-  F.q.shift();
+// 재련은 실제 시각(Date.now) 기준 (2026-11-29): 예전엔 프레임 시간(dt)으로만 줄여서 상점·창고 창, 탭 숨김, 휴대폰 화면 끔,
+// 게임을 끈 동안엔 멈췄음. 이제 F.at(마지막으로 계산한 때, ms)부터 지난 시간 × 속도만큼 대기열을 한꺼번에 처리.
+// F.at 은 세이브에 같이 들어가서(job.left 와 같은 순간 값) 껐다 켜면 밀린 만큼 완성됨.
+export function furnaceTick(now) {
+  const F = S.acct && S.acct.furnace;
+  if (!F) return 0;
+  const t = Number.isFinite(now) ? now : Date.now();
+  if (!F.q.length || !(F.at > 0) || t < F.at) { F.at = t; return 0; }   // 쉬는 중 · 기록 없음 · 시계가 뒤로 감 → 지금부터 셈
+  let left = (t - F.at) / 1000 * FURNACE_LV[F.lv].speed;            // 처리할 재련 시간(초)
+  F.at = t;
+  let ok = 0, bad = 0, last = null;
+  while (F.q.length && left > 0) {
+    const job = F.q[0];
+    if (job.left > left) { job.left -= left; break; }
+    left -= Math.max(0, job.left);                                   // 남은 시간은 다음 주괴로 넘김
+    F.q.shift(); last = job.m;
+    if (furnaceFinish(job)) ok++; else bad++;
+  }
+  if (!ok && !bad) return 0;
   const near = Math.abs(P.x - (BUILD_COLS[B_FURN][1] + 0.3) * T) < 6 * T && P.y < SURF * T;
+  if (near && S.state === "play") {                                  // 한꺼번에 여러 개 나와도 글자는 하나만
+    const one = ok + bad === 1;
+    floaters.push({ x: (BUILD_COLS[B_FURN][1] + 0.3) * T, y: (SURF - 2) * T,
+      text: !ok ? "제련 실패…" : one ? "+" + BARS[last].name : "+주괴 " + ok + "개", color: ok ? BARS[last].pal[1] : "#9aa3b8", life: 1.2 });
+  }
+  if (!F.q.length) furnaceDoneMsg();
+  if (ok) checkQuests(false);
+  return ok + bad;
+}
+function furnaceFinish(job) {                                       // 주괴 하나 끝: 성공이면 참
+  const F = S.acct.furnace, L = FURNACE_LV[F.lv];
   if (Math.random() >= smeltRate(job.m)) {                          // 실패: 재료만 날아감 (성공률은 숙련으로 올림)
     S.acct.stats.smeltFail = (S.acct.stats.smeltFail || 0) + 1;
     S.furnaceFails = (S.furnaceFails || 0) + 1;
-    if (near) floaters.push({ x: (BUILD_COLS[B_FURN][1] + 0.3) * T, y: (SURF - 2) * T, text: "제련 실패…", color: "#9aa3b8", life: 1.2 });
-    if (!F.q.length) furnaceDoneMsg();
-    return;
+    return false;
   }
   P.bars[job.m] = (P.bars[job.m] || 0) + 1;
   S.acct.stats.smelted = (S.acct.stats.smelted || 0) + 1;
   S.furnaceAnnounce++;
   if (L.save > 0 && Math.random() < L.save) P.stash[6] = (P.stash[6] || 0) + BARS[job.m].coal;   // 강화: 석탄 절약
   addXP(2);
-  if (near)
-    floaters.push({ x: (BUILD_COLS[B_FURN][1] + 0.3) * T, y: (SURF - 2) * T, text: "+" + BARS[job.m].name, color: BARS[job.m].pal[1], life: 1.2 });
-  if (!F.q.length) furnaceDoneMsg();
-  checkQuests(false);
+  return true;
+}
+// 매 프레임(어느 창이든) main.ts 가 부름. dt 는 화덕 불티에만 씀
+export function updateFurnace(dt) {
+  if (!S.acct || !S.acct.furnace || S.state === "account") return;
+  furnaceTick(Date.now());
+  if (S.state === "play" && S.acct.furnace.q.length && Math.random() < dt * 5)
+    spawn((BUILD_COLS[B_FURN][1] + 0.3) * T + (Math.random() - 0.5) * 30, (SURF - 0.7) * T, (Math.random() - 0.5) * 60, -60 - Math.random() * 80, 0.6, Math.random() < 0.5 ? "#ffd34d" : "#ff8a1f", 2, 200);
 }
 function furnaceDoneMsg() {                                         // 대기열이 끝나면 한 번 알림 (성공·실패 개수)
   const ok = S.furnaceAnnounce, bad = S.furnaceFails || 0;

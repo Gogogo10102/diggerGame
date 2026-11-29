@@ -23,8 +23,8 @@ function loop(now) {
   } else {
     S.accT = 0; S.animT += 1 / 60;
     if (S.msgT > 0) S.msgT -= 1 / 60;
-    if (S.state === "furnace") updateFurnace(dtr);          // 용광로 창을 보는 동안에도 재련이 진행되어 막대가 차오름
   }
+  updateFurnace(dtr);                                        // 재련은 실제 시각 기준이라 어느 창에서든 (탭을 숨겼다 돌아오면 밀린 만큼 한꺼번에)
   draw();
   requestAnimationFrame(loop);
 }

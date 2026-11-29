@@ -114,7 +114,6 @@ import { discoverCave, placeSupport, updateCave } from "./cave.ts";
 import { drops, spawnDrop, updateDrops } from "./drops.ts";
 import { updateChunks } from "./floating.ts";
 import { dustCol, puff } from "./collapseFx.ts";
-import { updateFurnace } from "./furnace.ts";
 import { D_, L_, R_, U_ } from "./input.ts";
 import { sfx, sfxLoop } from "../core/sound.ts";
 
@@ -397,7 +396,6 @@ export function update(dt) {
   updateCave(dt);
   updateChunks(dt);
   updateDrops(dt);
-  updateFurnace(dt);
   S.questT += dt; if (S.questT >= 1) { S.questT = 0; checkQuests(false); }
 
   if (S.hurtT > 0) S.hurtT -= dt;

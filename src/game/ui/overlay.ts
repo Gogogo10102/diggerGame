@@ -26,6 +26,7 @@ export function mkBtn(text, fn, cls) {
 }
 let ovCloseTimer = null;                                            // 닫히는 애니메이션이 끝나면 숨김
 export function showOv(root) {
+  S.ovRoot = root;                                                    // 지금 보이는 창 (자동 채굴기 창이 1초마다 숫자를 고칠 때 아직 열려 있는지 봄)
   if (ovCloseTimer) { clearTimeout(ovCloseTimer); ovCloseTimer = null; }
   const wasClosing = ov.classList.contains("closing");
   ov.classList.remove("closing");
@@ -41,6 +42,7 @@ export function showOv(root) {
 }
 // 닫기: 0.14초 동안 살짝 가라앉으며 사라진 뒤 숨김 (그동안 클릭은 뒤 게임으로 지나감)
 export function hideOv() {
+  S.ovRoot = null;
   if (!ov.classList.contains("on") || ov.classList.contains("closing")) return;
   if (typeof setTimeout !== "function") { ov.classList.remove("on"); return; }
   ov.classList.add("closing");

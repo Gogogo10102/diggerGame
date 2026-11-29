@@ -283,11 +283,26 @@ export function renderMiners(note) {
   const root = el("div", "inv");
   root.appendChild(el("h2", null, "자동 채굴기"));
   root.appendChild(el("p", note ? "msg" : "dim", note || "지층마다 하나씩 · 그 지층 광물이 시간마다 창고에 쌓여요 (꺼 둔 동안도 최대 " + MINER_CAP_H + "시간)"));
-  const pend = minerPending(), pn = Object.values(pend).reduce((a, b) => a + Math.floor(b), 0);
-  const top = el("div", "ia-det");
-  top.appendChild(el("b", null, "쌓인 것 " + cnum(pn) + "개"));
-  for (const id of ORE_ORDER) if (Math.floor(pend[id] || 0) > 0) { top.appendChild(iconEl(oreIcon[id], 24)); top.appendChild(el("span", null, cnum(pend[id]))); }
-  top.appendChild(mkBtn("받기 → 창고", () => { const n = minerCollect(); sfx("pickup"); saveNow(true, true); renderMiners(n ? cnum(n) + "개를 창고에 넣었어요" : "아직 쌓인 게 없어요"); }, pn > 0 ? "pri" : "off"));
+  const top = el("div", "ia-det"), info = el("span");
+  info.style.display = "contents";                                  // 안의 글·아이콘이 줄(flex)의 칸 그대로
+  const take = mkBtn("받기 → 창고", () => { const n = minerCollect(); sfx("pickup"); saveNow(true, true); renderMiners(n ? cnum(n) + "개를 창고에 넣었어요" : "아직 쌓인 게 없어요"); });
+  top.appendChild(info); top.appendChild(take);
+  const fillPend = () => {                                          // 쌓인 것 (창이 열려 있는 동안 1초마다 다시 셈 · 버튼은 그대로 둬서 누르는 중에 안 바뀜)
+    const pend = minerPending(), pn = Object.values(pend).reduce((a, b) => a + Math.floor(b), 0);
+    while (info.firstChild) info.removeChild(info.firstChild);
+    info.appendChild(el("b", null, "쌓인 것 " + cnum(pn) + "개"));
+    for (const id of ORE_ORDER) if (Math.floor(pend[id] || 0) > 0) { info.appendChild(iconEl(oreIcon[id], 24)); info.appendChild(el("span", null, cnum(Math.floor(pend[id])))); }
+    take.className = "btn " + (pn > 0 ? "pri" : "off");
+  };
+  fillPend();
+  if (S.minerTimer) clearTimeout(S.minerTimer);
+  const live = () => {                                              // 다른 창으로 바뀌거나 닫히면 멈춤
+    S.minerTimer = 0;
+    if (S.ovRoot !== root || S.state !== "menu") return;
+    fillPend();
+    S.minerTimer = setTimeout(live, 1000);
+  };
+  S.minerTimer = setTimeout(live, 1000);
   root.appendChild(top);
   const tb = el("div", "ia-box");
   LAYERS.forEach((Ly, i) => {

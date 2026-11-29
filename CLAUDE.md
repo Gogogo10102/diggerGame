@@ -118,12 +118,13 @@ docs/                  plan.md decisions.md
   **플레이 화면 아래 가운데** = 화물 칸 줄 + 단축 9칸(`drawHotbar`·`hotLayout`, draw.ts), 캐면 그 칸이 튀고 "+n"(`S.cargoPop`·`S.cargoGain`).
   **인벤토리**(inventory.ts): PC = 시안 A(왼쪽 장비·초상, 오른쪽 화물/창고/주괴 9열 칸 + 단축 칸), 휴대폰(폭 600 미만) = 시안 D(5열, style.css @media). 패널은 `.pnl.inv`(overlay.ts 가 root 의 inv 클래스를 옮김).
   **창고 = 마을 창 첫 탭**(시안 C, `openStorage`·`renderStorage`): 캐 온 것은 [보관]을 눌러야 창고로(자동으로 안 옮김). 화물에서 바로 팔거나 창고에서 팔기. 창고는 칸 무제한.
-  **자동 채굴기**(town.ts `minerRate`·`minerCost`·`minerCollect`, 세이브 `player.miners`·`minerAt`): 가 본 지층마다 하나, Lv.1~100, 그 지층 광물이 시간마다 쌓임(꺼 둔 동안도 최대 `MINER_CAP_H` 8시간) → [받기]로 창고에. 지나온 지층 광물은 이걸로 모음.
+  **자동 채굴기**(town.ts `minerRate`·`minerCost`·`minerCollect`, 세이브 `player.miners`·`minerAt`·`minerFrac`): 가 본 지층마다 하나, Lv.1~100(Lv.1 = 10초에 1번, `MINER_DIGS` 360/시간 × Lv), 그 지층 광물이 시간마다 쌓임(꺼 둔 동안도 최대 `MINER_CAP_H` 8시간) → [받기]로 창고에. 1개 미만 조각은 `P.minerFrac` 에 남겨 다음 받기에 더함. 창은 열어 둔 동안 1초마다 쌓인 수를 다시 셈. 지나온 지층 광물은 이걸로 모음.
   제작 재료 광물 개수는 크게(예전 × yield × 4). 용광로는 원석 10개 → 주괴 1개.
 - **경제(2026-11-28 개편, 값은 위 방치형 개편으로 다시 바뀜)**: 광물 값 10배(석탄 60 ~ 미스릴 6천원), 장비 3천원(철 곡괭이) ~ 120억원(로봇 부품·탱크·화물 8단계). 소모품·제작비·업적 보상·용광로 강화도 같이 올림.
   **특수 = 레벨 장비**(items.ts `LV_MAX`·`itemLv`·`lvCost`·`reqMet`, 세이브 `player.lv`): 사면 Lv.1, 또 사면 레벨 업(값 = 산 값 × 1.04^Lv, 앞 두 자리), Lv.100 이면 같은 줄 다음 장비가 열림.
   세 줄: 골드(감정사 고글 → 시장 분석기 → 경매 계약서 → 황금 거래 허가증, 레벨당 +2/3/4/5%, **장비끼리 곱함**) · 행운(행운 안테나 → 클로버 수신탑 → 보석 행운탑, +1/2/3%, 1 넘으면 여러 개 `oreYield()`) · 연비(연비 개선기 → 냉각 코어 → 초전도 배선, 0.2%).
   늘 켜져 있음(끼고 빼기 없음). 카드 설명은 대충("골드 획득량 증가", `lvDesc`) + Lv 막대.
+  **용광로는 실제 시각 기준**(2026-11-29, `furnaceTick`): `furnace.at`(세이브에 들어감)부터 지난 시간 × 속도만큼 대기열을 한꺼번에 처리 → 다른 창·탭 숨김·게임 끔 동안에도 진행, 다시 켜면 밀린 만큼. main.ts 가 어느 창이든 매 프레임 `updateFurnace` 를 부름. 테스트의 게임 안 `Date.now` 는 가짜 시계(`run`·`wait(ms)`).
   **용광로 제련 성공률**(furnace.ts): 주괴 값 = 재료 × `BAR_MULT`(4), 대신 `BARS[k].rate`(구리 70% ~ 미스릴 40%) 확률로 성공, 실패면 재료만 날아감. 숙련(`furnace.skill`, `SKILL_COST`) = 돈 + 주괴로 +5%p씩(최대 95%, K 키·성공률 버튼).
   어림 계산 `python3 tools/econ-sim.py`(가장 싼 업그레이드부터 사는 플레이어가 몇 번 왕복에 무엇을 사는지). 콤보는 없앰.
 - **로봇 부품은 로봇을 산 뒤에만 보임**(2026-11-28): 상점 탭 톱니·탱크·엔진·구동계(`SHOP_TABS[i].robot`), 제작 톱날·동력·외장(`RECIPE_CATS[i].robot`), 가방 장비 칸(`ROBOT_CATS`·`catOpen`, items.ts).
