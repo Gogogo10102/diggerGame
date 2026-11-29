@@ -449,6 +449,7 @@ export const HILLS = [                                     // 먼 산 · 가까�
 ];
 // PixelLab 로 그린 배경 띠 (없으면 아래 코드 언덕). 가로로 이어지는 그림, 아랫변 = 지평선. 파일을 public/assets/sky/ 에 넣으면 자동으로 씀 (docs/background-art.md)
 //   bg_far = 먼 산(시차 0.08) · bg_mid = 가까운 언덕·나무(시차 0.18) · bg_sky = 하늘(가로로 이어지는 그림, 지평선에서 위로 쌓음)
+export const bgFull = sprite(1, 1, () => {});             // 한 장짜리 전체 배경 (하늘+산+언덕). 있으면 위 세 장·코드 배경·해·구름을 모두 대신함. 이음매는 좌우 뒤집어 잇기라 이어지는 그림이 아니어도 됨
 export const bgFar = sprite(1, 1, () => {}), bgMid = sprite(1, 1, () => {}), bgSky = sprite(1, 1, () => {});
 export const bgLoaded = (cv) => cv.width > 1 && cv.height > 1;
 export const PINE = { body: "#34452f", hi: "#4a5f3f" };

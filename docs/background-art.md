@@ -3,7 +3,22 @@
 > 지금 지상 배경(하늘·산·언덕)은 **코드로 그린 임시 그림**이라 건물·광물(PixelLab 기준 그림체)과 질감이 달라요.
 > 같은 그림체로 바꿀 수 있게, 아래 규격의 PNG 를 `public/assets/sky/` 에 넣으면 **코드 수정 없이 자동으로** 대신 쓰는 장치를 넣어 뒀어요(`bgFar`·`bgMid`·`bgSky`, 없으면 예전 코드 그림).
 
-## 넣을 파일 (모두 선택, 있는 것만 바뀜)
+## 가장 쉬운 방법: 한 장으로 (`sky/bg_full.png`)
+하늘 + 먼 산 + 언덕을 **한 장에 같이** 그려 `public/assets/sky/bg_full.png` 하나만 넣으면 됩니다. 있으면 아래 세 장·코드 배경·해·구름을 모두 대신해요.
+- 아랫변 = 지평선(땅 윗면과 만남), 아래쪽은 불투명하게. 폭 512~1024, 높이 320~480 권장(작게 뽑혀도 됨 — 위가 모자라면 그림 맨 윗줄 색으로 이어 채움).
+- **이음매가 맞지 않아도 됨**: 좌우를 뒤집어 이어 깔아서 이어지는 그림이 아니어도 티가 안 나요(대신 산 모양이 좌우 대칭으로 반복).
+- 움직임: 걸을 때 아주 느리게(시차 0.05) 밀림.
+- 해·구름도 그림 안에 그려 넣으세요(코드 해·구름은 꺼짐).
+
+프롬프트 예:
+```
+Side-view pixel art landscape backdrop, same art style as the reference building:
+thick dark brown outlines, chunky 2px pixels, 3-tone shading from top-left, muted warm palette,
+evening sky with soft clouds on top, distant slate-blue mountains in the middle, olive green hills with a few pine trees at the bottom,
+flat bottom edge, fully opaque, no buildings, no characters, no text.
+```
+
+## 따로 넣을 수도 (모두 선택, 있는 것만 바뀜)
 | 파일 | 내용 | 시차 | 높이 권장 |
 |---|---|---|---|
 | `sky/bg_sky.png` | 하늘 (구름 띠·그라데이션 포함 가능, 해·구름 PNG 는 따로 얹힘) | 0.02 | 320~480 |
