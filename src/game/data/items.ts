@@ -32,6 +32,7 @@ addCat("곡괭이", "pick", [
   ["pick_mith", "미스릴 곡괭이", { pick: 3.3 }, 200000],
 ], true, "pick");
 addCat("백팩 로켓", "rocket", [
+  ["rocket0", "낡은 백팩 로켓", { rocket: 0.55 }, 0],          // 2026-11-29 사다리를 없애며 처음부터 줌(못 삼, 모든 광부가 가짐). 약해서 천천히 떠오름
   ["rocket1", "백팩 로켓", { rocket: 0.8 }, 6000],
   ["rocket1b", "강화 백팩 로켓", { rocket: 0.9 }, 15000],      // 2026-11-28 추가 (PixelLab 그림 5종). id 는 세이브 때문에 기존 것 그대로 두고 사이에 끼움
   ["rocket2", "터보 백팩 로켓", { rocket: 1.05 }, 40000],
@@ -116,11 +117,20 @@ addCat("특수", "special", [
   ["eco2", "냉각 코어", { eff: 0.002 }, 200000, "eco1"],
   ["superwire", "초전도 배선", { eff: 0.002 }, 20000000, "eco2"],
 ], false);
+// 산소통 (2026-11-29): 땅속에선 산소가 줄어듦(깊을수록 빨리, update.ts O2_DRAIN) → 최대 산소 = 낀 산소통 값 (안 끼면 100)
+addCat("산소통", "o2", [
+  ["o2_1", "산소통", { hp: 150 }, 5000],
+  ["o2_2", "대형 산소통", { hp: 220 }, 40000],
+  ["o2_3", "압축 산소통", { hp: 320 }, 300000],
+  ["o2_4", "산소 재생기", { hp: 460 }, 2500000],
+  ["o2_5", "재호흡 장치", { hp: 650 }, 25000000],
+  ["o2_6", "산소 합성 코어", { hp: 900 }, 250000000],
+], true, "hp");
 // 로봇이 있어야 쓰는 분류 (2026-11-28): 로봇을 사기 전엔 상점 탭·가방 장비 칸·제작 분류가 아예 안 보임
 export const ROBOT_CATS = { robot: 1, drill: 1, fuel: 1, engine: 1, tracks: 1 };
 export const catOpen = (icon) => !ROBOT_CATS[icon] || !!P.items.robot;
 export const LV_MAX = 100, LV_UP = 1.04;                          // 레벨 장비: 최대 레벨 · 다음 레벨 값 배율
-for (const id of CATS[CATS.length - 1].ids) ITEMS[id].lv = true;
+for (const id of CATS.find((c) => c.icon === "special").ids) ITEMS[id].lv = true;   // (특수 분류 = 레벨 장비)
 export const itemLv = (id) => (P.lv && P.lv[id]) || (P.items[id] ? 1 : 0);
 // 다음 레벨 값 (Lv.n → n+1): 산 값 × 1.04^n, 앞 두 자리로 반올림 (버튼에 짧게)
 export const lvCost = (id, lv = itemLv(id)) => {

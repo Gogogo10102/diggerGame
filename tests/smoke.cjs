@@ -10,7 +10,7 @@ async function login(t, name) {
   inp.value = name;
   await t.click("계정 만들기");
   // 대부분의 테스트는 굴을 직접 파서 확인하므로 자연 동굴은 끈 월드로 (동굴 테스트 [28]은 켬)
-  t.ev("WGEN.caveOff = true; genWorld(acct.seed); fixFoundation()");
+  t.ev("WGEN.caveOff = true; genWorld(acct.seed); fixFoundation(); S.o2Off = true");   // 산소 줄어듦은 [53] 에서만 (다른 테스트는 땅속에 오래 있음)
   mechOn(t);
 }
 // 예전 테스트는 로봇(날 수 있고 드릴로 팜) 기준 → 로봇을 가진 채 탄 상태로 (사람 광부 테스트는 [40]~)
@@ -39,7 +39,7 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   await t.click("계정 만들기");
   ok(t.ev("state") === "play", "계정 생성 후 플레이 시작");
   ok(t.ev("acct.name") === "Tester", "이름 공백 정리");
-  ok(t.ev("P.mech") === false && !t.ev("P.items.robot") && t.ev("P.inv.ladder") === 5, "새 계정은 사람 광부 · 로봇 없음 · 사다리 5개");
+  ok(t.ev("P.mech") === false && !t.ev("P.items.robot") && !t.ev("P.inv.ladder") && t.ev("P.items.rocket0") === true && t.ev("canFly()"), "새 계정은 사람 광부 · 로봇 없음 · 사다리 대신 낡은 백팩 로켓");
   mechOn(t);
   const hashA = worldHash(t);
   t.run(30);
@@ -65,7 +65,7 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   inp2.value = "Second";
   await t.click("계정 만들기");
   ok(t.ev("acct.name") === "Second" && t.ev("state") === "play", "두 번째 계정 생성");
-  ok(t.ev("P.money") === 0 && Object.keys(t.ev("P.items")).length === 0, "새 계정은 돈/아이템이 비어 있음");
+  ok(t.ev("P.money") === 0 && JSON.stringify(Object.keys(t.ev("P.items"))) === "[\"rocket0\"]", "새 계정은 돈 0 · 아이템은 낡은 백팩 로켓만");
   ok(t.ev("STAT.drill") === 1, "새 계정 능력치 초기화");
   const hashB = worldHash(t);
   ok(hashA !== hashB, "계정마다 월드가 다름");
@@ -316,10 +316,10 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
 
   console.log("[15] 상점 2쪽 + 소모품 구매");
   const t9 = boot(path); t9.run(5); await login(t9, "ShopP"); t9.run(10);
-  ok(t9.ev("CATS.length") === 11, "상점 분류 11개(곡괭이·백팩 로켓·로봇 + 로봇 장비 7 + 소모품)");
+  ok(t9.ev("CATS.length") === 12, "상점 분류 12개(곡괭이·백팩 로켓·로봇 + 로봇 장비 7 + 산소통 + 소모품)");
   ok(t9.ev("CATS.slice(3, 9).every((c) => c.ids.length === 8)") && t9.ev("CATS[9].ids.length") === 10, "로봇 장비 분류마다 아이템 8개 · 특수(레벨 장비) 10개");
-  ok(t9.ev("CATS[0].ids.length") === 5 && t9.ev("CATS[1].ids.length") === 5 && t9.ev("CATS[2].ids[0]") === "robot", "곡괭이 5 · 백팩 로켓 5 · 로봇");
-  ok(t9.ev("new Set(Object.keys(ITEMS)).size") === 58 + 38 + 9 + 11, "아이템 id 중복 없음 (제작 38 = 텔레포터 6 포함 · 특수 10 · 소모품 9 · 사람 장비 11) (" + t9.ev("Object.keys(ITEMS).length") + ")");
+  ok(t9.ev("CATS[0].ids.length") === 5 && t9.ev("CATS[1].ids.length") === 6 && t9.ev("CATS[2].ids[0]") === "robot", "곡괭이 5 · 백팩 로켓 6(낡은 로켓 포함) · 로봇");
+  ok(t9.ev("new Set(Object.keys(ITEMS)).size") === 58 + 38 + 8 + 12 + 6, "아이템 id 중복 없음 (제작 38 = 텔레포터 6 포함 · 특수 10 · 소모품 8 · 사람 장비 12 · 산소통 6) (" + t9.ev("Object.keys(ITEMS).length") + ")");
   ok(t9.ev("Object.keys(ITEMS).every((id) => itemIcon(id) && itemIcon(id).width === 16)"), "모든 아이템에 아이콘 존재");
   const uniq = t9.ev("new Set(CATS.slice(0,7).flatMap((c) => c.ids).map((id) => itemIcon(id).toDataURL ? id : id)).size");
   t9.ev("P.x = 4 * T; P.y = SURF * T - 20; P.vx = P.vy = 0"); t9.run(5);
@@ -327,7 +327,7 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   ok(t9.ev("state") === "shop", "상점 열림");
   t9.ev("P.money = 1e12");
   ok(t9.ev("SHOP_TABS.length") === 9 && t9.ev("SHOP_TABS.map((t) => t.name).join()") === "곡괭이,백팩 로켓,톱니,탱크,화물,엔진,구동계,기타,소모품", "상점 탭 9개 (조명+특수 = 기타, 로봇은 차고)");
-  ok(t9.ev("SHOP_TABS[7].ids.length") === 18 && !t9.ev("SHOP_TABS.some((t) => t.ids.includes('robot'))"), "기타 = 조명 8 + 특수 8 · 상점에 로봇 없음");
+  ok(t9.ev("SHOP_TABS[7].ids.length") === 24 && !t9.ev("SHOP_TABS.some((t) => t.ids.includes('robot'))"), "기타 = 특수 10 + 산소통 6 + 조명 8 · 상점에 로봇 없음");
   t9.key("ArrowRight"); t9.key("ArrowRight");
   ok(t9.ev("shopTab") === 2, "톱니 탭으로 이동");
   t9.key("ArrowDown"); t9.key("ArrowDown"); t9.key("ArrowDown"); t9.key("ArrowDown");
@@ -378,7 +378,7 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   ok(t10.ev("LOOK.key") !== k0 && t10.ev("LOOK.drill") === 2 && t10.ev("LOOK.lamp") === 1, "장비 단계가 외형(LOOK)에 반영");
   t10.run(20);
   const hb = JSON.parse(t10.ev("JSON.stringify(hotBtns)"));
-  ok(hb.length === 9 && hb.every((b) => b.x >= 0 && b.x + b.w <= 390 && b.y + b.h <= 844), "휴대폰에서 소모품 슬롯 9개(사다리·귀환서·구급상자 포함)가 화면 안에 있음");
+  ok(hb.length === 8 && hb.every((b) => b.x >= 0 && b.x + b.w <= 390 && b.y + b.h <= 844), "휴대폰에서 소모품 슬롯 8개(귀환서·산소 캔 포함)가 화면 안에 있음");
   t10.ev("P.inv = { fuel_s: 2 }; P.fuel = 5");
   t10.ptr("pointerdown", hb[0].x + 5, hb[0].y + 5); t10.ptr("pointerup", 0, 0);
   ok(t10.ev("P.inv.fuel_s") === 1 && t10.ev("P.fuel") > 5, "슬롯 터치로 연료통 사용");
@@ -465,7 +465,7 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   ok(t20.ev("state") === "play", "손상된 rub 데이터도 무시하고 시작");
 
   console.log("[20] 지지대는 이제 팔지 않음 / 옛 지지대 / 폭파");
-  ok(!t20.ev("HOT").includes("sup_w") && !t20.ev("HOT").includes("sup_s") && t20.ev("HOT.length") === 9 && t20.ev("HOT[6]") === "ladder" && t20.ev("HOT[7]") === "recall" && t20.ev("HOT[8]") === "medkit", "단축 슬롯 9칸 (지지대 없음 · 7 = 사다리 · 8 = 귀환서 · 9 = 구급상자)");
+  ok(!t20.ev("HOT").includes("sup_w") && !t20.ev("HOT").includes("sup_s") && t20.ev("HOT.length") === 8 && t20.ev("HOT[6]") === "recall" && t20.ev("HOT[7]") === "medkit", "단축 슬롯 8칸 (지지대·사다리 없음 · 7 = 귀환서 · 8 = 산소 캔)");
   ok(!t20.ev("CATS[CATS.length - 1].ids").some((id) => id.startsWith("sup_")), "상점 소모품에 지지대 없음");
   t20.ev("P.dead = 0; P.x = 15 * T + 16; P.y = (SURF + 20) * T + 16; P.vx = P.vy = 0; tiles[(SURF+20)*W+15] = 14; tiles[(SURF+20)*W+14] = 1; tiles[(SURF+20)*W+16] = 1");
   ok(!t20.ev("collide(P.x, P.y)"), "옛 세이브의 지지대는 그대로 지나갈 수 있음");
@@ -562,7 +562,7 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   ok(t27.ev("state") === "play", "I 키로 다시 닫힘");
   t27.key("KeyI"); await t27.tick();
   t27.ev("P.fuel = 10");
-  ok(t27.texts().some((x) => x === "단축 칸 (1~9 키)") && t27.texts().some((x) => x === "9"), "단축 칸 9개가 표시됨");
+  ok(t27.texts().some((x) => x === "단축 칸 (1~8 키)") && t27.texts().some((x) => x === "8"), "단축 칸 8개가 표시됨");
   t27.ev("closeMenu(); useConsumable(\"fuel_s\")");
   ok(t27.ev("state") === "play" && t27.ev("P.fuel") > 10 && t27.ev("P.inv.fuel_s") === 1, "인벤토리에서 소모품 사용");
   // 연료 소모 속도: 추진+채굴 연속 시 60초 이상 버팀(기본 60)
@@ -1240,16 +1240,10 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   ok(Math.abs(pf - expF) <= 3, "흙은 곡괭이를 내리찍는 박자에만 깎임 (" + nHit + "번에 깨짐, " + pf + "프레임 ≈ " + Math.round(expF) + ")");
   ok(swingSeen.raise && swingSeen.crouch, "곡괭이질: 치켜들기 → 내리찍기 자세가 번갈아 나옴");
   ok(t70.ev("(() => { P.digging = true; P.mode = 'side'; S.digPT = 0.0001; const a = humanPose(); S.digPT = PICK_SWING * 0.2; const b = humanPose(); P.digging = false; return a.anim === 'crouch' && a.pick.front && b.anim === 'raise' && !b.pick.front; })()"), "내리찍는 순간은 앞으로, 치켜들 때는 머리 뒤로");
-  // 사다리: 구멍 가장자리에서 구멍 쪽을 보고 → 아래로 10칸 촤라락
-  t70.ev("(() => { graceT = 99; for (let r = SURF + 14; r <= SURF + 32; r++) for (let c = 24; c <= 40; c++) tiles[r*W+c] = 1; tiles[(SURF+17)*W+29] = 0; tiles[(SURF+17)*W+28] = 0; for (let r = SURF + 17; r <= SURF + 27; r++) tiles[r*W+30] = 0; P.x = 29 * T + T / 2; P.y = (SURF + 18) * T - HH - 1; P.vx = P.vy = 0; P.facing = 1; P.inv.ladder = 1; ladderQ.length = 0; })()");
+  // 사다리 (2026-11-29 아이템은 없앰): 옛 월드에 깔린 사다리 칸(19)은 그대로 타고 오르내림
+  ok(!t70.ev("HOT").includes("ladder") && !t70.ev("CONS.ladder") && !t70.ev("ITEMS.ladder"), "사다리는 상점·단축칸에 없음");
+  t70.ev("(() => { graceT = 99; P.items = {}; recalcStats(); for (let r = SURF + 14; r <= SURF + 32; r++) for (let c = 24; c <= 40; c++) tiles[r*W+c] = 1; tiles[(SURF+17)*W+29] = 0; tiles[(SURF+17)*W+28] = 0; for (let r = SURF + 17; r <= SURF + 27; r++) tiles[r*W+30] = 0; for (let r = SURF + 18; r <= SURF + 27; r++) tiles[r*W+30] = 19; P.x = 29 * T + T / 2; P.y = (SURF + 18) * T - HH - 1; P.vx = P.vy = 0; P.facing = 1; })()");
   t70.run(3);
-  ok(t70.ev("JSON.stringify(ladderSpot())") === JSON.stringify({ c: 30, r: t70.ev("SURF + 18"), dir: 1 }), "사다리 자리: 바라보는 구멍, 내 바닥 높이 아래 칸부터");
-  t70.key("Digit7"); t70.run(2);
-  const lad1 = t70.ev("(() => { let n = 0; for (let r = SURF + 17; r <= SURF + 28; r++) if (tiles[r*W+30] === 19) n++; return n; })()");
-  t70.run(40);
-  const lad2 = t70.ev("(() => { let n = 0; for (let r = SURF + 17; r <= SURF + 28; r++) if (tiles[r*W+30] === 19) n++; return n; })()");
-  ok(t70.ev("P.inv.ladder") === 0 && lad1 > 0 && lad1 < lad2, "사다리가 한 칸씩 펼쳐짐 (" + lad1 + " → " + lad2 + ")");
-  ok(lad2 === 10 && t70.ev("tiles[(SURF+17)*W+30]") === 0 && t70.ev("tiles[(SURF+27)*W+30]") === 19, "아래로 10칸 (SURF+18 ~ SURF+27)");
   ok(t70.ev("solid(30, SURF + 20)") === false && t70.ev("isAir(30, SURF + 20)") !== false, "사다리 칸은 지나갈 수 있음");
   // 사다리 꼭대기는 발판: 걸어서 건너감
   t70.ev("keys.ArrowRight = true"); t70.run(14); t70.ev("keys.ArrowRight = false"); t70.run(10);
@@ -1266,15 +1260,9 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   ok(Math.abs(t70.ev("P.y + HH") - t70.ev("(SURF + 18) * T")) < 1 && t70.ev("P.grounded"), "꼭대기까지 올라와 발판 위에 섬");
   t70.ev("keys.ArrowLeft = true"); t70.run(20); t70.ev("keys.ArrowLeft = false"); t70.run(5);
   ok(t70.ev("P.x / T") < 29.8 && Math.abs(t70.ev("P.y + HH") - t70.ev("(SURF + 18) * T")) < 1, "사다리에서 옆 바닥으로 그대로 걸어 나감 (" + t70.ev("[P.x / T, (P.y + HH) / T - SURF].join()") + ")");
-  // 구멍 바닥에 갇힘 → 위로 세움 (옆으로 내려설 높이에서 멈춤)
-  t70.ev("(() => { graceT = 99; for (let r = SURF + 14; r <= SURF + 32; r++) for (let c = 24; c <= 40; c++) tiles[r*W+c] = 1; for (let c = 26; c <= 29; c++) tiles[(SURF+17)*W+c] = 0; for (let r = SURF + 18; r <= SURF + 22; r++) tiles[r*W+30] = 0; tiles[(SURF+17)*W+30] = 0; P.x = 30 * T + T / 2; P.y = (SURF + 23) * T - HH - 1; P.vx = P.vy = 0; P.inv.ladder = 1; ladderQ.length = 0; })()");
-  t70.run(3);
-  ok(t70.ev("ladderSpot() && ladderSpot().dir") === -1, "아래가 막힌 구멍 바닥에선 위로 세움");
-  t70.key("Digit7"); t70.run(60);
-  ok(t70.ev("tiles[(SURF+22)*W+30]") === 19 && t70.ev("tiles[(SURF+18)*W+30]") === 19 && t70.ev("tiles[(SURF+17)*W+30]") === 0, "위로 세운 사다리는 옆 굴 바닥 높이에서 멈춤");
   // 백팩 로켓: 점프 뒤 계속 누르면 연료를 쓰며 날아오름
   hroom(); t70.ev("P.items = { rocket1: true }; recalcStats(); P.fuel = maxFuel()"); t70.run(3);
-  ok(t70.ev("canFly()") && t70.ev("LOOK.rocket") === 1, "백팩 로켓을 사면 날 수 있음");
+  ok(t70.ev("canFly()") && t70.ev("LOOK.rocket") === 2, "백팩 로켓을 사면 날 수 있음 (낡은 로켓 다음 단계)");
   const fr0 = t70.ev("P.fuel");
   t70.ev("keys.ArrowUp = true"); for (let i = 0; i < 120 && !t70.ev("collide(P.x, P.y - 1)"); i++) t70.run(1);
   ok(t70.ev("collide(P.x, P.y - 1)") && t70.ev("P.fuel") < fr0, "백팩 로켓으로 천장까지 날아오름 (연료 사용)");
@@ -1294,7 +1282,7 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   t70.ev("P.x = GARAGE[0] * T + T; P.y = SURF * T - HH - 1; P.vx = P.vy = 0"); t70.run(2); t70.key("KeyE"); t70.run(1);
   ok(t70.ev("P.mech") === false, "차고에서 E → 로봇에서 내림");
   // 차고 셔터: 로봇이 있고 가까이 오면 열리고, 멀어지면 닫힘 / 로봇 장비를 많이 사면 차고 그림이 업그레이드
-  t70.run(60); ok(t70.ev("S.garDoor") === 1, "차고 가까이 오면 셔터가 열림");
+  t70.run(70); ok(t70.ev("S.garDoor") === 1, "차고 가까이 오면 셔터가 열림 (다 열리면 그대로)");
   t70.ev("P.x = 30 * T"); t70.run(60); ok(t70.ev("S.garDoor") === 0, "멀어지면 셔터가 닫힘");
   ok(t70.ev("garageLv()") === 0, "로봇만 있으면 기본 차고");
   t70.ev("['steel_drill','ti_drill','engine1','engine2','track1','track2'].forEach((id) => P.items[id] = true)");
@@ -1361,7 +1349,7 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   t70.ev("S.state = 'shop'; S.shopTab = SHOP_TABS.findIndex((c) => c.cons); S.shopSel = 0; draw(); drawShopModal(1280, 760)");
   ok(t70.ev("S.shopFly.length") === 2, "소모품 탭 그리기 (예전 그림 모드)도 문제없음");
   console.log("[47] 경제 개편: 장비 3천원~120억원 · 특수 = 레벨 장비 (Lv.100 이면 다음 장비)");
-  ok(t70.ev("Math.min(...CATS.filter((c) => c.slot).flatMap((c) => c.ids.map((id) => ITEMS[id].cost)))") === 3000 && t70.ev("Math.max(...CATS.flatMap((c) => c.ids.map((id) => ITEMS[id].cost)))") === 12000000000, "장비 값: 가장 싼 것 3천원 · 가장 비싼 것 120억원");
+  ok(t70.ev("Math.min(...CATS.filter((c) => c.slot).flatMap((c) => c.ids.filter((id) => ITEMS[id].cost > 0).map((id) => ITEMS[id].cost)))") === 3000 && t70.ev("Math.max(...CATS.flatMap((c) => c.ids.map((id) => ITEMS[id].cost)))") === 12000000000, "장비 값: 가장 싼 것 3천원 · 가장 비싼 것 120억원 (낡은 로켓은 공짜라 뺌)");
   t70.ev("P.items = {}; P.lv = {}; recalcStats(); P.money = 1e12");
   const sell0 = t70.ev("STAT.sell");
   t70.ev("buyItem('appraiser')");
@@ -1392,7 +1380,7 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   ok(t70.ev("S.shopScroll") === 3, "키보드로 고른 카드가 화면 밖이면 그쪽으로 밀림");
   t70.ev("S.state = 'play'; S.shopStrip = null");
   console.log("[43] 장비 칸 (분류마다 하나, 장비마다 고유 값) · 상점 장착");
-  t70.ev("P.mech = false; P.x = 4 * T; P.y = SURF * T - HH - 1; P.cargo = {}; P.items = {}; P.eq = {}; P.off = {}; P.money = 1e9; recalcStats()");
+  t70.ev("P.mech = false; P.x = 4 * T; P.y = SURF * T - HH - 1; P.cargo = {}; P.items = { rocket0: true }; P.eq = { rocket: '' }; P.off = {}; P.money = 1e9; recalcStats()");
   const lvP = t70.ev("(S.MINER_LV - 1) * 0.006");
   ok(Math.abs(t70.ev("STAT.pick") - (0.5 + lvP)) < 1e-9 && t70.ev("STAT.rocket") === 0, "장비 없음 = 기본값 (곡괭이 0.5 · 로켓 없음)");
   for (const id of ["pick_iron", "pick_steel", "pick_gold", "rocket1", "rocket1b", "rocket2", "eco1", "appraiser"]) t70.ev("buyItem('" + id + "')");
@@ -1451,14 +1439,14 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   t90.ev("buyItem('recall')");
   ok(t90.ev("P.inv.recall") === 1, "돈이 모자라면 못 삼");
   t90.ev("P.dead = 0; P.mech = false; P.x = 30 * T + T / 2; P.y = (SURF + 23) * T - HH - 1; P.vx = P.vy = 0; for (let r = SURF + 21; r <= SURF + 23; r++) for (let c = 29; c <= 31; c++) tiles[r*W+c] = 0; tiles[(SURF+24)*W+30] = 1; P.cargo = { 2: 4, 3: 1 }"); t90.run(2);
-  t90.key("Digit8"); t90.run(2);
-  ok(t90.ev("P.y") < t90.ev("SURF * T") && Math.floor(t90.ev("P.x / T")) === 6, "8 키 → 마을(지상)로 곧바로 이동");
+  t90.key("Digit7"); t90.run(2);
+  ok(t90.ev("P.y") < t90.ev("SURF * T") && Math.floor(t90.ev("P.x / T")) === 6, "7 키 → 마을(지상)로 곧바로 이동");
   ok(t90.ev("P.inv.recall") === 0, "귀환서 1개 사용");
   ok(t90.ev("P.cargo[2]") === 4 && t90.ev("P.cargo[3]") === 1, "화물은 그대로 (구조 요청과 다름)");
-  t90.ev("P.inv.recall = 1"); t90.key("Digit8"); t90.run(2);
+  t90.ev("P.inv.recall = 1"); t90.key("Digit7"); t90.run(2);
   ok(t90.ev("P.inv.recall") === 1, "지상에서는 쓰지 않음 (줄지 않음)");
   t90.ev("P.inv.recall = 0; P.x = 30 * T + T / 2; P.y = (SURF + 23) * T - HH - 1; P.vx = P.vy = 0"); t90.run(1);
-  t90.key("Digit8"); t90.run(2);
+  t90.key("Digit7"); t90.run(2);
   ok(t90.ev("P.y") > t90.ev("SURF * T"), "없으면 아무 일 없음");
 
   console.log("[48] 새 광물 12종 (지층마다 1~2개) · 약한 광물은 로봇 톱니·폭발에 부서짐");
@@ -1548,8 +1536,8 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   ok(t97.ev("P.hp") > 60, "마을(지상)에서는 체력이 빨리 참 (" + Math.round(t97.ev("P.hp")) + ")");
   // 구급상자
   shaft(36); t97.run(60);
-  t97.ev("P.hp = 20; P.inv.medkit = 1"); t97.key("Digit9"); t97.run(1);
-  ok(t97.ev("P.hp") === 70 && !t97.ev("P.inv.medkit"), "9 키 구급상자: 체력 +50%");
+  t97.ev("P.hp = 20; P.inv.medkit = 1"); t97.key("Digit8"); t97.run(1);
+  ok(t97.ev("P.hp") === 70 && !t97.ev("P.inv.medkit"), "8 키 산소 캔: 산소 +50%");
   ok(t97.ev("ITEMS.medkit.cost") === 3000 && t97.ev("SHOP_TABS[8].ids").includes("medkit"), "구급상자는 상점 소모품 3천원");
   // 저장
   t97.ev("P.hp = 33");
@@ -1663,6 +1651,31 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   const t100 = boot(path, { w: 390, h: 844, touch: true }); t100.run(5); await login(t100, "IdleM"); t100.run(5);
   t100.ev("P.cargo = { 6: 40 }"); t100.ev("openInventory()"); await t100.tick();
   ok(t100.ev("state") === "menu" && t100.texts().some((x) => x === "40"), "휴대폰: 인벤토리 칸에 개수");
+
+  console.log("[53] 사다리 없앰 → 처음부터 낡은 백팩 로켓 · 체력 → 산소(땅속에서 줄어듦)");
+  const t101 = boot(path, { w: 1280, h: 760 }); t101.run(5); await login(t101, "Oxy"); t101.run(5);
+  t101.ev("P.items = { rocket0: true }; P.eq = {}; P.mech = false; recalcStats()");
+  ok(t101.ev("STAT.rocket") === 0.55 && t101.ev("canFly()") && t101.ev("ITEMS.rocket0.cost") === 0 && t101.ev("ITEMS.rocket1.req") === "rocket0", "낡은 백팩 로켓: 약한 로켓(0.55) · 공짜 · 다음 로켓의 앞 단계");
+  ok(t101.ev("(() => { const d = snapshot(); d.player.items = { pick_iron: true }; d.player.inv = { ladder: 4, fuel_s: 2 }; const m = d.player.money = 1000; applyAccount(d); return P.items.rocket0 && P.items.pick_iron && !P.inv.ladder && P.inv.fuel_s === 2 && P.money === m + 4 * 250; })()"), "옛 세이브: 낡은 로켓을 줌 · 사다리는 250원씩 돌려줌");
+  // 산소: 땅속에서 줄어듦 (깊을수록 빨리), 로봇은 덜, 지상에서 참
+  t101.ev("(() => { S.o2Off = false; graceT = 99; P.items = { rocket0: true }; P.eq = {}; recalcStats(); for (let r = SURF + 28; r <= SURF + 32; r++) for (let c = 28; c <= 32; c++) tiles[r*W+c] = 1; tiles[(SURF+30)*W+30] = 0; P.x = 30 * T + T / 2; P.y = (SURF + 31) * T - HH - 1; P.vx = P.vy = 0; P.hp = maxHp(); })()");
+  const ox0 = t101.ev("P.hp"); t101.run(60);
+  const oxD = ox0 - t101.ev("P.hp"), oxE = t101.ev("O2_DRAIN * (1 + 30 / O2_DEPTH)");
+  ok(t101.ev("maxHp()") === 100 && Math.abs(oxD - oxE) < 0.05, "땅속 30m: 1초에 산소 약 " + oxE.toFixed(2) + " 줄어듦 (" + oxD.toFixed(2) + ")");
+  ok(t101.ev("(() => { const y = P.y; P.y = (SURF + 900) * T; const a = o2Rate(); P.mech = true; const b = o2Rate(); P.mech = false; P.y = y; return a > 3 * O2_DRAIN && Math.abs(b - a * O2_MECH) < 1e-9; })()"), "깊을수록 빨리 줄고(900m 는 4배) · 로봇은 " + t101.ev("O2_MECH * 100") + "%만");
+  t101.ev("P.hp = maxHp() * 0.2"); t101.run(2);
+  ok(t101.ev("msg").includes("산소가 얼마 안 남았어요"), "산소 25% 아래면 경고");
+  t101.ev("P.hp = 0.3; P.cargo = { 6: 5 }"); t101.run(60);
+  ok(t101.ev("P.dead") > 0 && t101.ev("msg").includes("산소가 다 떨어져") && t101.ev("msg").includes("쓰러졌어요"), "산소 0 → 쓰러짐");
+  t101.run(200);
+  ok(t101.ev("P.dead") <= 0 && t101.ev("P.hp") === t101.ev("maxHp()") && t101.ev("P.y") < t101.ev("SURF * T"), "구조되면 지상에서 산소 가득");
+  const ox1 = t101.ev("P.hp"); t101.run(120);
+  ok(t101.ev("P.hp") === ox1, "지상에서는 산소가 안 줄어듦");
+  // 산소통: 장비 칸 하나, 끼면 최대 산소가 그 값
+  t101.ev("P.money = 1e9; buyItem('o2_1'); buyItem('o2_2')");
+  ok(t101.ev("maxHp()") === 220 && t101.ev("worn('o2_2')") && !t101.ev("worn('o2_1')") && t101.ev("SHOP_TABS[7].ids").includes("o2_6"), "산소통을 사면 최대 산소 = 그 산소통 값 (대형 220) · 상점 '기타' 탭");
+  ok(t101.ev("CONS.medkit.name") === "산소 캔" && t101.ev("HOT[7]") === "medkit" && t101.ev("fxText(ITEMS.o2_2.fx, SLOT_OF.o2_2)").includes("최대 산소"), "구급상자 → 산소 캔 (8번) · 효과 글 '최대 산소'");
+  t101.ev("S.o2Off = true");
 
   console.log("ALL_OK");
 })().catch((e) => { console.log("FAIL", e.stack || e.message); process.exit(1); });

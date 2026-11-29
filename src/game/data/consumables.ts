@@ -28,10 +28,16 @@ ICON.dyn_x = sprite(16, 16, (p) => {
   p(5, 6, 6, 6, "#2b2f45"); p(4, 7, 8, 4, "#2b2f45"); p(5, 6, 2, 2, "#7a82a6");
   p(3, 9, 10, 1, "#ffd34d"); p(4, 8, 8, 1, "#c98f1a"); p(8, 2, 1, 3, "#c9a26b"); p(7, 0, 3, 2, "#ff8a1f"); p(8, 0, 1, 1, "#ffe066");
 });
-ICON.medkit = sprite(16, 16, (p) => {
-  p(2, 4, 12, 10, "#14151f"); p(3, 5, 10, 8, "#f4f4f8"); p(3, 5, 10, 2, "#ffffff"); p(3, 11, 10, 2, "#c9ccd8");
-  p(6, 2, 4, 3, "#14151f"); p(7, 3, 2, 2, "#8b93a6");
-  p(7, 6, 2, 6, "#e83a4a"); p(5, 8, 6, 2, "#e83a4a"); p(7, 6, 2, 1, "#ff7a86");
+ICON.medkit = sprite(16, 16, (p) => {                             // 산소 캔: 하늘색 캔 + 흰 O₂ 띠
+  p(4, 3, 8, 12, "#14151f"); p(6, 1, 4, 3, "#14151f"); p(7, 2, 2, 1, "#c9ccd8");
+  p(5, 4, 6, 10, "#4cc4e6"); p(5, 4, 2, 10, "#9eeaff"); p(9, 4, 2, 10, "#2a8fb0");
+  p(5, 7, 6, 3, "#f4f4f8"); p(6, 8, 2, 1, "#2a8fb0"); p(9, 8, 1, 1, "#2a8fb0");
+});
+ICON.o2 = sprite(16, 16, (p) => {                                // 산소 막대 아이콘: 공기 방울
+  p(4, 2, 8, 12, "#14151f"); p(2, 4, 12, 8, "#14151f"); p(3, 3, 10, 10, "#14151f");
+  p(4, 4, 8, 8, "#6fd8ee"); p(3, 5, 10, 6, "#6fd8ee"); p(5, 3, 6, 10, "#6fd8ee");
+  p(5, 4, 3, 2, "#e8fbff"); p(4, 5, 2, 2, "#e8fbff"); p(8, 10, 4, 2, "#2a8fb0"); p(11, 8, 1, 3, "#2a8fb0");
+  p(12, 12, 3, 3, "#14151f"); p(13, 13, 1, 1, "#9eeaff");
 });
 ICON.heart = sprite(16, 16, (p) => {
   p(2, 3, 5, 6, "#14151f"); p(9, 3, 5, 6, "#14151f"); p(1, 4, 14, 5, "#14151f"); p(3, 9, 10, 2, "#14151f"); p(5, 11, 6, 2, "#14151f"); p(7, 13, 2, 1, "#14151f");
@@ -44,14 +50,13 @@ export const CONS = {
   dyn_s: { name: "다이너마이트", kind: "bomb", rad: 1, cost: 600, desc: "설치 2.5초 후 폭발 · 3x3" },
   dyn_l: { name: "강력 다이너마이트", kind: "bomb", rad: 2, cost: 2000, desc: "설치 2.5초 후 폭발 · 5x5" },
   dyn_x: { name: "초강력 폭약", kind: "bomb", rad: 3, cost: 6000, desc: "설치 2.5초 후 폭발 · 7x7" },
-  ladder: { name: "사다리", kind: "ladder", len: 10, cost: 250, desc: "떨어뜨리면 아래로 10칸 펼쳐짐 · 타고 오르내림" },
   recall: { name: "마을 귀환서", kind: "recall", cost: 30000, desc: "읽으면 곧바로 마을로 · 화물은 그대로" },
-  medkit: { name: "구급상자", kind: "heal", frac: 0.5, cost: 3000, desc: "체력 50% 즉시 회복" },   // 2026-11-28 체력과 같이
+  medkit: { name: "산소 캔", kind: "heal", frac: 0.5, cost: 3000, desc: "산소 50% 즉시 채움" },   // id 는 세이브 때문에 medkit 그대로 (2026-11-29 구급상자 → 산소 캔)
   sup_w: { name: "나무 지지대", kind: "support", steel: false, cost: 150, desc: "(더 이상 팔지 않음)" },
   sup_s: { name: "강철 지지대", kind: "support", steel: true, cost: 600, desc: "(더 이상 팔지 않음)" },
 };
-// 단축 슬롯(1~9) = 상점 소모품 (7 = 사다리, 8 = 마을 귀환서, 9 = 구급상자). 지지대(sup_w/sup_s)는 지반 붕괴를 없애면서 뺐음 (옛 세이브 호환용으로 CONS 에만 남김)
-export const HOT = ["fuel_s", "fuel_m", "fuel_l", "dyn_s", "dyn_l", "dyn_x", "ladder", "recall", "medkit"];   // 9 = 구급상자
+// 단축 슬롯(1~8) = 상점 소모품 (7 = 마을 귀환서, 8 = 산소 캔). 사다리는 2026-11-29 없앰(처음부터 낡은 백팩 로켓). 지지대(sup_w/sup_s)는 지반 붕괴를 없애면서 뺐음 (옛 세이브 호환용으로 CONS 에만 남김)
+export const HOT = ["fuel_s", "fuel_m", "fuel_l", "dyn_s", "dyn_l", "dyn_x", "recall", "medkit"];   // 8 = 산소 캔
 {
   const ids = [];
   for (const id of HOT) {
@@ -68,7 +73,7 @@ export const HOT = ["fuel_s", "fuel_m", "fuel_l", "dyn_s", "dyn_l", "dyn_x", "la
 export const SHOP_TABS = [
   ["곡괭이", "pick", ["pick"]], ["백팩 로켓", "rocket", ["rocket"]], ["톱니", "drill", ["drill"]],
   ["탱크", "fuel", ["fuel"]], ["화물", "crate", ["crate"]], ["엔진", "engine", ["engine"]], ["구동계", "tracks", ["tracks"]],
-  ["기타", "special", ["special", "lamp"]], ["소모품", "fuelcan", ["fuelcan"]],
+  ["기타", "special", ["special", "o2", "lamp"]], ["소모품", "fuelcan", ["fuelcan"]],
 ].map(([name, icon, keys]) => {
   const cs = keys.map((k) => CATS.find((c) => c.icon === k));
   return { name, icon, cats: cs, ids: cs.flatMap((c) => c.ids), cons: !!cs[0].cons, slot: cs.length === 1 ? cs[0].slot : null, robot: keys.some((k) => ROBOT_CATS[k]) };

@@ -19,7 +19,8 @@ export const PICK_BASE = 0.5;                     // 기본 곡괭이 채굴력 
 // ---- 장비 칸: 분류마다 하나만 껴서 그 장비의 고유 값이 곧 능력치 (items.ts 의 slot 분류) ----
 //  P.eq[분류 icon] = 낀 장비 id ("" = 안 낌 → 기본값). 기록이 없으면 가진 것 중 가장 높은 단계(예전 세이브·처음)
 //  특수·제작 장비는 낀 값에 더해지는 보너스 → 하나씩 끼고 뺌 (P.off = 빼 둔 것)
-export const SLOT_BASE = { pick: PICK_BASE, rocket: 0, drill: 1, fuel: FUEL_BASE, cargo: 4, stack: 50, thrust: 1, speed: 1, light: 1 };   // 화물 = 칸 4 × 칸당 50개 (2026-11-28)
+export const HP_BASE = 100;            // 최대 산소 기본값 (2026-11-28 체력 → 2026-11-29 산소. 저장 이름은 hp 그대로)
+export const SLOT_BASE = { hp: HP_BASE, pick: PICK_BASE, rocket: 0, drill: 1, fuel: FUEL_BASE, cargo: 4, stack: 50, thrust: 1, speed: 1, light: 1 };   // 화물 = 칸 4 × 칸당 50개 (2026-11-28)
 export const SLOT_OF = {};                                       // 장비 id → 장비 칸 분류
 for (const c of CATS) if (c.slot) for (const id of c.ids) SLOT_OF[id] = c;
 export const EQUIP_FIXED = { robot: true };                     // 탈것은 빼는 대상이 아님
@@ -68,7 +69,6 @@ export const oreMean = (id) => (TILE[id] && TILE[id].yield ? TILE[id].yield : 1)
 export const oreYield = (id) => { const m = oreMean(id) * (0.75 + Math.random() * 0.5); return Math.max(1, Math.floor(m) + (Math.random() < m % 1 ? 1 : 0)); };
 
 // ---- 능력치: 장비 칸 값 + 보너스(특수·제작) + 레벨 ----
-export const HP_BASE = 100;            // 최대 체력 기본값 (2026-11-28 체력 추가)
 export const STAT = { drill: 1, fuel: FUEL_BASE, cargo: 4, stack: 50, thrust: 1, speed: 1, light: 1, eff: 1, sell: 1, lucky: 0, pick: PICK_BASE, rocket: 0, hp: HP_BASE };
 export function recalcStats() {
   const s = { drill: 0, fuel: 0, cargo: 0, thrust: 0, speed: 0, light: 0, eff: 0, sell: 0, lucky: 0, pick: 0, rocket: 0, robot: 0, hp: 0, tele: 0 };
@@ -99,7 +99,7 @@ export function recalcStats() {
   STAT.lucky = s.lucky;                  // 광물이 더 나올 기대값 (1 넘으면 여러 개, oreYield)
   STAT.pick = v.pick + s.pick + (S.MINER_LV - 1) * 0.006;   // 사람: 곡괭이
   STAT.rocket = v.rocket + s.rocket;     // 사람: 백팩 로켓 추진력 (0 = 로켓 없음 → 못 낢)
-  STAT.hp = HP_BASE + s.hp;              // 최대 체력 (장비 hp 보너스)
+  STAT.hp = v.hp + s.hp;                 // 최대 산소 (산소통 장비 칸 값 + 보너스)
   {                                      // 로봇 외형: 장비 단계에 따라 달라짐
     const lk = { drill: 0, tracks: 0, lamp: 0, crate: 0, engine: 0, pick: 0, rocket: 0 };
     for (const cat of CATS) {

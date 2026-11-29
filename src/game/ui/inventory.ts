@@ -89,7 +89,7 @@ export function renderInventory(note) {
   for (const c of CATS) if (!c.slot && !c.cons && catOpen(c.icon) && c.ids.some((id) => P.items[id] && !EQUIP_FIXED[id])) { ext.appendChild(eqCell(c, "c:" + c.icon, false)); extN++; }
   for (const c of RECIPE_CATS) if ((!c.robot || P.items.robot) && c.ids.some((id) => P.items[id])) { ext.appendChild(eqCell(c, "r:" + c.name, false)); extN++; }
   if (extN) left.appendChild(ext);
-  left.appendChild(el("div", "dim sm", "체력 " + Math.ceil(P.hp) + "/" + maxHp() + " · 연료 " + Math.ceil(P.fuel) + "/" + maxFuel()));
+  left.appendChild(el("div", "dim sm", "산소 " + Math.ceil(P.hp) + "/" + maxHp() + " · 연료 " + Math.ceil(P.fuel) + "/" + maxFuel()));
   left.appendChild(el("div", "dim sm", won(P.money)));
   wrap.appendChild(left);
   // ---- 오른쪽: 탭 + 큰 칸 + 고른 칸 설명 + 단축 9칸 ----
@@ -118,7 +118,7 @@ export function renderInventory(note) {
     } else det.appendChild(el("span", "dim", "마을 가게 → 창고에서 팔거나 제작에 써요"));
   } else det.appendChild(el("span", "dim", cells.length ? "칸을 누르면 설명" : S.invTab === "cargo" ? "화물이 비어 있어요 · 캐면 여기 칸에 쌓여요" : "비어 있어요"));
   right.appendChild(det);
-  right.appendChild(el("div", "ia-hd", "단축 칸 (1~9 키)"));
+  right.appendChild(el("div", "ia-hd", "단축 칸 (1~" + HOT.length + " 키)"));
   const hot = el("div", "ia-hot");
   HOT.forEach((id, k) => {
     const n = P.inv[id] || 0;
