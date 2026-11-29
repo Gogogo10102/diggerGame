@@ -178,34 +178,71 @@ export function spawn(x, y, vx, vy, life, color, size, g) {
   if (parts.length > 500) parts.splice(0, parts.length - 500);   // 너무 많아지면 오래된 것부터
   return q;
 }
-// 파편: 드릴이 닿은 면에서 튀어나와 플레이어 쪽으로 날아감
-//   dir = 파는 방향 ("down" 아래 칸 / "up" 위 칸 / "left" 왼쪽 칸 / "right" 오른쪽 칸)
-//   아래를 파면 위로 튀고, 옆을 파면 반대쪽(플레이어 쪽)으로, 위를 파면 아래로 쏟아짐
-export function chips(c, r, id, n, power, dir) {
+// 색 섞기 (#rrggbb): amt > 0 이면 흰색 쪽으로, < 0 이면 검정 쪽으로. 다른 모양의 색이면 그대로
+function shade(hex, amt) {
+  if (typeof hex !== "string" || !/^#[0-9a-f]{6}$/i.test(hex)) return hex;
+  const n = parseInt(hex.slice(1), 16), f = (v) => Math.max(0, Math.min(255, Math.round(amt > 0 ? v + (255 - v) * amt : v * (1 + amt))));
+  return "#" + [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => f(v).toString(16).padStart(2, "0")).join("");
+}
+// 파는 방향 → 파낸 칸에서 파편이 나오는 쪽(바깥 방향)의 단위 벡터. 아래를 파면 위로, 위를 파면 아래로, 옆을 파면 플레이어 쪽으로
+export function faceN(dir) { return dir === "down" ? [0, -1] : dir === "up" ? [0, 1] : dir === "left" ? [1, 0] : [-1, 0]; }
+// 파편 (2026-11-30 다시 만듦): 드릴·곡괭이가 닿은 면에서 부채꼴로 튀어나옴
+//   dir = 파는 방향 ("down" 아래 칸 / "up" 위 칸 / "left" 왼쪽 칸 / "right" 오른쪽 칸), 방향 없으면 폭발처럼 사방
+//   kind = "tick"(드릴이 갈리는 중 · 가루 위주) / "hit"(곡괭이 한 번 · 덩이 섞임) / "break"(칸이 부서짐 · 큰 덩이) / "boom"(폭발, 사방)
+//   모양(q.shape): grain 가루 · chunk 덩이(밝은 윗면·어두운 아랫면 + 그림자) · spark 단단한 돌에 튀는 불꽃줄 · glint 광물 반짝임
+export function chips(c, r, id, n, power, dir, kind) {
   const L = LAYERS[layerOf(r - SURF)];
-  const cols = id === 17 ? ["#8a5a30", "#b07a44", "#ffcc33"] : id >= 12 && !ORE_COL[id] ? ["#8a90a0", "#5b606e", "#b0b6c6"] : id > 1 ? [ORE_COL[id][1], L.base, ORE_COL[id][0]] : [L.base, L.hi, L.lo];   // 17 보물 상자 = 나무·금 조각
-  const d = dir || "down", k = PX * power, rnd = Math.random;
+  const base = id === 17 ? ["#8a5a30", "#b07a44", "#ffcc33"] : id >= 12 && !ORE_COL[id] ? ["#8a90a0", "#5b606e", "#b0b6c6"] : id > 1 ? [ORE_COL[id][1], L.base, ORE_COL[id][0]] : [L.base, L.hi, L.lo];   // 17 보물 상자 = 나무·금 조각
+  const kd = kind || (n >= 10 ? "break" : n >= 5 ? "hit" : "tick"), boom = kd === "boom" || !dir;
+  const [nx, ny] = faceN(dir || "down"), tx = -ny, ty = nx;           // (nx,ny) = 바깥 방향 · (tx,ty) = 면을 따라가는 방향
+  const k = PX * power, rnd = Math.random;
+  const spread = kd === "break" ? 1.7 : kd === "hit" ? 1.25 : 0.85;   // 부채꼴 각도(라디안)
+  const ang0 = Math.atan2(ny, nx), cx = (c + 0.5) * T, cy = (r + 0.5) * T;
+  const hardBlk = id === 12 || id === 13 || id === 16;                // 돌·기초·경암: 불꽃이 튐
   for (let i = 0; i < n; i++) {
-    let x, y, vx, vy;
-    if (d === "down") {                                              // 칸 윗면 → 위로
-      x = (c + 0.15 + rnd() * 0.7) * T; y = r * T + 2 + rnd() * 6;
-      vx = (rnd() - 0.5) * 140 * k; vy = -(50 + rnd() * 110) * k;
-    } else if (d === "up") {                                         // 칸 아랫면 → 아래로 쏟아짐
-      x = (c + 0.15 + rnd() * 0.7) * T; y = (r + 1) * T - 2 - rnd() * 6;
-      vx = (rnd() - 0.5) * 90 * k; vy = (20 + rnd() * 70) * k;
-    } else {                                                         // 옆 칸: 플레이어 쪽 면 → 플레이어 쪽으로
-      const s = d === "left" ? 1 : -1;                               // 파편이 날아갈 방향
-      x = (d === "left" ? (c + 1) * T - 2 - rnd() * 6 : c * T + 2 + rnd() * 6); y = (r + 0.2 + rnd() * 0.6) * T;
-      vx = s * (50 + rnd() * 120) * k; vy = -(10 + rnd() * 80) * k;
+    let x, y, ang;
+    if (boom) { x = cx + (rnd() - 0.5) * T * 0.7; y = cy + (rnd() - 0.5) * T * 0.7; ang = rnd() * Math.PI * 2; }
+    else {                                                           // 칸의 바깥 면(안쪽 2~8px) 위 한 점에서 시작
+      const off = T / 2 - 2 - rnd() * 6, u = (0.12 + rnd() * 0.76 - 0.5) * T;
+      x = cx + nx * off + tx * u; y = cy + ny * off + ty * u;
+      ang = ang0 + (rnd() - 0.5) * spread;
     }
-    const p = spawn(x, y, vx, vy, 0.55 + rnd() * 0.35, cols[i % cols.length], [2, 4, 4, 6][(rnd() * 4) | 0], 720 * PX);
-    p.bounce = true;                                               // 흙 부스러기는 바닥에 떨어져 톡 튀고 멈춤
+    const q0 = rnd(), shape = q0 < (kd === "tick" ? 0.7 : kd === "hit" ? 0.5 : 0.35) ? "grain" : "chunk";
+    const sp = (shape === "grain" ? 70 + rnd() * 150 : 50 + rnd() * (kd === "break" ? 170 : 120)) * k;
+    const col = base[(rnd() * base.length) | 0];
+    const size = shape === "grain" ? 2 : kd === "break" && rnd() < 0.35 ? 8 : [4, 6, 6][(rnd() * 3) | 0];
+    const p = spawn(x, y, Math.cos(ang) * sp, Math.sin(ang) * sp - (boom ? 40 * k : 0), (shape === "grain" ? 0.35 : 0.55) + rnd() * 0.4, col, size, (shape === "grain" ? 560 : 760) * PX);
+    p.shape = shape; p.hi = shade(col, 0.28); p.lo = shade(col, -0.38);
+    p.drag = shape === "grain" ? 1.6 : 0.5;                          // 가루는 공기에 걸려 금방 느려짐
+    p.bounce = shape === "chunk";                                    // 덩이는 바닥에 떨어져 톡 튀고 멈춤
+  }
+  if (hardBlk && !boom && kd !== "tick") {                           // 단단한 돌: 노란 불꽃줄
+    for (let i = 0, m = kd === "break" ? 5 : 3; i < m; i++) {
+      const a = ang0 + (rnd() - 0.5) * 1.4, sp = (170 + rnd() * 150) * k, off = T / 2 - 4, u = (rnd() - 0.5) * T * 0.6;
+      const p = spawn(cx + nx * off + tx * u, cy + ny * off + ty * u, Math.cos(a) * sp, Math.sin(a) * sp, 0.14 + rnd() * 0.14, rnd() < 0.5 ? "#fff6c8" : "#ffd45a", 2, 260 * PX);
+      p.shape = "spark"; p.drag = 2;
+    }
+  }
+  if (id > 1 && ORE_COL[id] && !boom && kd !== "tick") {             // 광물: 제 색 반짝임이 떠오름
+    for (let i = 0, m = kd === "break" ? 3 : 1; i < m; i++) {
+      const p = spawn(cx + nx * (T / 2 - 8) + tx * (rnd() - 0.5) * T * 0.6, cy + ny * (T / 2 - 8) + ty * (rnd() - 0.5) * T * 0.6, nx * (14 + rnd() * 26) * PX, ny * (14 + rnd() * 26) * PX - 10 * PX, 0.45 + rnd() * 0.25, ORE_COL[id][0], 8, -30 * PX);
+      p.shape = "glint";
+    }
   }
 }
 export function updateFx(dt) {
   for (let i = parts.length - 1; i >= 0; i--) {
     const q = parts[i];
-    q.vy += q.g * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.life -= dt;
+    q.vy += q.g * dt;
+    if (q.drag) { const f = Math.max(0, 1 - q.drag * dt); q.vx *= f; q.vy *= f; }
+    if (q.bounce) {                                                // 덩이: 축마다 따로 움직여 옆 벽·천장에 부딪혀 튕김 (처음부터 박혀 있던 칸 안에서는 그대로 통과)
+      const px = q.x, py = q.y, emb = solid(Math.floor(px / T), Math.floor(py / T));
+      q.life -= dt;
+      q.x += q.vx * dt;
+      if (!emb && solid(Math.floor(q.x / T), Math.floor(py / T))) { q.x = px; q.vx *= -0.3; }
+      q.y += q.vy * dt;
+      if (!emb && q.vy < 0 && solid(Math.floor(q.x / T), Math.floor(q.y / T))) { q.y = py; q.vy *= -0.2; }
+    } else { q.x += q.vx * dt; q.y += q.vy * dt; q.life -= dt; }
     if (q.bounce && q.vy > 0 && solid(Math.floor(q.x / T), Math.floor(q.y / T))) {
       q.y = Math.floor(q.y / T) * T - 1;                           // 바닥 위로 올려놓고
       q.vy = q.vy > 120 * PX ? -q.vy * 0.32 : 0;                   // 세게 떨어지면 한 번 더 튀고, 아니면 멈춤

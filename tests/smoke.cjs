@@ -937,6 +937,22 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   t50.ev("keys.ArrowUp = false");
   ok(t50.ev("tiles[(SURF+19)*W+30]") === 0, "위 칸을 끝까지 파냄");
 
+  // 파편 모양 (2026-11-30): 가루·덩이 + 단단한 돌 불꽃 + 광물 반짝임, 방향은 부채꼴 · 가루는 공기에 걸려 느려짐
+  t50.ev("parts.length = 0; chips(31, SURF + 20, 1, 12, 1.4, 'right', 'break')");
+  ok(t50.ev("parts.some((q) => q.shape === 'grain')") && t50.ev("parts.some((q) => q.shape === 'chunk' && q.hi && q.lo)"), "흙 파편: 가루 + 덩이(밝은 면·어두운 면 색)");
+  ok(t50.ev("parts.every((q) => Math.atan2(q.vy, q.vx) > Math.PI / 2 - 0.1 || Math.atan2(q.vy, q.vx) < -Math.PI / 2 + 0.1)") && !t50.ev("parts.some((q) => q.shape === 'spark' || q.shape === 'glint')"), "오른쪽을 파면 부채꼴이 왼쪽 반원 안, 흙에는 불꽃·반짝임 없음");
+  t50.ev("parts.length = 0; chips(31, SURF + 20, 12, 12, 1.4, 'right', 'break')");
+  ok(t50.ev("parts.filter((q) => q.shape === 'spark').length") >= 3 && t50.ev("parts.filter((q) => q.shape === 'spark').every((q) => q.vx < 0)"), "단단한 돌: 불꽃줄이 플레이어 쪽으로 튐");
+  t50.ev("parts.length = 0; chips(31, SURF + 20, 4, 12, 1.4, 'down', 'break')");
+  ok(t50.ev("parts.filter((q) => q.shape === 'glint').length") === 3 && t50.ev("parts.every((q) => q.vy < 0 || q.shape === 'grain' || q.shape === 'chunk')"), "광물(금): 반짝임 3개가 떠오름, 아래를 파면 위로");
+  t50.ev("parts.length = 0; chips(31, SURF + 20, 1, 2, 1, 'down', 'tick')");
+  ok(t50.ev("parts.length") === 2 && t50.ev("parts.every((q) => !q.hi || q.shape !== 'spark')"), "드릴이 갈리는 중(tick)은 가루 위주로 적게");
+  t50.ev("parts.length = 0; chips(31, SURF + 20, 1, 8, 1, 'down', 'break'); for (const q of parts) { q.g = 0; q.vx = 100; q.vy = 0; q.drag = 1.6; }"); t50.run(30);
+  ok(t50.ev("parts.length > 0 && parts.every((q) => Math.abs(q.vx) < 100 * 0.9)"), "가루는 공기에 걸려 느려짐 (drag)");
+  t50.ev("parts.length = 0; chips(31, SURF + 20, 1, 60, 1.5, null, 'boom')");
+  ok(t50.ev("parts.some((q) => q.vx > 0) && parts.some((q) => q.vx < 0) && parts.some((q) => q.vy > 0) && parts.some((q) => q.vy < 0)"), "폭발(boom)은 사방으로 튐");
+  t50.ev("parts.length = 0");
+
   // 동굴: 켠 월드로 다시 만들기 (지표 근처 비교용으로 끈 월드의 같은 줄들을 먼저 기록)
   const nearRows = "(() => { let a = ''; for (let r = SURF; r < CAVE_TOP; r++) for (let c = 1; c < 6 * CH; c++) a += tiles[r * W + c] === 0 ? '0' : '1'; return a; })()";   // 빈칸 여부만 (동굴 벽 광물은 지표 근처에도 드러날 수 있음)
   t50.ev("WGEN.caveOff = true; genWorld(acct.seed); ensureRect(0, 0, 6 * CH - 1, 12 * CH - 1)");
