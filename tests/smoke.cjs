@@ -983,6 +983,11 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   ok(t60.canvasTexts().includes("화물 0/" + t60.ev("cargoSlots()") + "칸"), "아래 가운데 화물 칸 줄: 쓴 칸 / 전체 칸");
   t60.ev("P.cargo = { 2: 7, 6: 12 }"); t60.run(1);
   ok(t60.canvasTexts().includes("7") && t60.canvasTexts().includes("12") && t60.canvasTexts().includes("화물 2/" + t60.ev("cargoSlots()") + "칸"), "화물 칸마다 광물 개수 (마인크래프트처럼)");
+  // PixelLab 배경 띠 (없으면 코드 언덕, 있으면 그 그림을 이어 깔음)
+  ok(!t60.ev("bgLoaded(bgFar) || bgLoaded(bgMid) || bgLoaded(bgSky)"), "배경 띠 그림이 없으면 코드로 그린 언덕");
+  t60.ev("for (const cv of [bgFar, bgMid, bgSky]) { cv.width = 96; cv.height = 48; }"); t60.run(3);
+  ok(t60.ev("bgLoaded(bgFar) && bgLoaded(bgMid) && bgLoaded(bgSky)"), "배경 띠 그림이 있으면 그것으로 그림 (오류 없이)");
+  t60.ev("for (const cv of [bgFar, bgMid, bgSky]) { cv.width = 1; cv.height = 1; }"); t60.run(1);
   t60.ev("P.cargo = { 6: cargoStack() + 3 }"); t60.run(1);
   ok(t60.ev("cargoCells().map((c) => c.n).join()") === t60.ev("cargoStack()") + ",3", "한 칸이 차면 다음 칸으로 넘침");
   t60.ev("P.cargo = {}"); t60.run(1);

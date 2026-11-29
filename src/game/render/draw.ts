@@ -2,7 +2,7 @@
 import "./util.ts";   // 실행 순서 보장: 바로 앞 모듈을 먼저 실행 (docs/decisions.md 참고)
 import { BLD_FX, GARAGE_FX, GARAGE_IMG, SIGN_IMG, fxText, plinthLow, plinthTop } from "../art/buildings.ts";
 import { FLAME, GLOW, itemIcon } from "../art/itemIcons.ts";
-import { CLOUDS, DIRT_VAR, ICON, ORE_SPR, ORE_HI_SPARK, ORE_FLECK_SPARK, ORE_FLECK_BOX, SKY, SKY_SPAN, HILLS, PINE, SPARK_ORES, backTiles, bedrock, cloudImg, cracks, decoFor, dirtTiles, oreIcon, getMiner, MINER_SZ, MINER_BOX, grassTiles, hardTiles, hv, sprite, stoneTiles, sunImg, chestTile, caveBack, caveTop, caveBot, wangTiles, wangBlock, treeImgs, dirtOver, DIRT_OVER, CHAR_IDS, gasTile, CAVE_BOT_BY_LAYER, CAVE_BOT_GLOW, ladderTile, PLAYER_IMG, PLAYER_ANIM, PLAYER_MINE_CELLS, PLAYER_MINE_DOWN_CELLS, ROCKET_CELLS, ROCKET_NOZZLE, playerCell, PGRIP, playerFrame, pickImg, mechFrame, MECH_IMG, MCX, MFT, MSZ, PSZ } from "../art/sprites.ts";
+import { CLOUDS, DIRT_VAR, ICON, ORE_SPR, ORE_HI_SPARK, ORE_FLECK_SPARK, ORE_FLECK_BOX, SKY, SKY_SPAN, HILLS, PINE, bgFar, bgMid, bgSky, bgLoaded, SPARK_ORES, backTiles, bedrock, cloudImg, cracks, decoFor, dirtTiles, oreIcon, getMiner, MINER_SZ, MINER_BOX, grassTiles, hardTiles, hv, sprite, stoneTiles, sunImg, chestTile, caveBack, caveTop, caveBot, wangTiles, wangBlock, treeImgs, dirtOver, DIRT_OVER, CHAR_IDS, gasTile, CAVE_BOT_BY_LAYER, CAVE_BOT_GLOW, ladderTile, PLAYER_IMG, PLAYER_ANIM, PLAYER_MINE_CELLS, PLAYER_MINE_DOWN_CELLS, ROCKET_CELLS, ROCKET_NOZZLE, playerCell, PGRIP, playerFrame, pickImg, mechFrame, MECH_IMG, MCX, MFT, MSZ, PSZ } from "../art/sprites.ts";
 import { AS, B_CRAFT, B_FURN, B_SHOP, BUILD_COLS, H, HH, layerOf, LAYERS, MINE_COL, ORE_COL, ORE_ORDER, PX, SURF, T, TILE, W, cnum, won } from "../core/config.ts";
 import { P } from "../core/player.ts";
 import { S } from "../core/state.ts";
@@ -265,7 +265,12 @@ export function draw() {
   const surfY = Math.floor(SURF * T - camY);
 
   // 하늘: 지평선(surfY)에서 위로 올라갈수록 크림 → 청회색 띠 (해질녘, 마을 건물 그림의 따뜻한 톤)
-  if (surfY > 0) {
+  // PixelLab 배경 띠: 가로로 이어 깔고(시차), 아랫변을 지평선에 맞춤
+  const strip = (img, k, dy = 0) => { const w = img.width, y = surfY - img.height + dy; for (let x = -(((camX * k) % w) + w) % w; x < vw; x += w) ctx.drawImage(img, Math.round(x), Math.round(y)); };
+  if (surfY > 0 && bgLoaded(bgSky)) {                              // 하늘 그림: 맨 위 색으로 채우고 지평선 위에 그림을 얹음
+    ctx.fillStyle = SKY[0]; ctx.fillRect(0, 0, vw, Math.min(vh, surfY));
+    strip(bgSky, 0.02);
+  } else if (surfY > 0) {
     ctx.fillStyle = SKY[0]; ctx.fillRect(0, 0, vw, Math.min(vh, surfY));
     const nb = SKY.length, bh = Math.ceil(SKY_SPAN / nb);
     for (let i = 0; i < nb - 1; i++) {                          // i = 0 이 지평선 바로 위
@@ -281,7 +286,10 @@ export function draw() {
     ctx.globalAlpha = 1;
     ctx.drawImage(sunImg, vw - 160, sunY, 64, 64);
   }
-  if (surfY > 0) {                                               // 먼 산과 언덕(시차 스크롤)
+  if (surfY > 0 && (bgLoaded(bgFar) || bgLoaded(bgMid))) {          // PixelLab 산·언덕 그림이 있으면 그것으로
+    if (bgLoaded(bgFar)) strip(bgFar, HILLS[0].k);
+    if (bgLoaded(bgMid)) strip(bgMid, HILLS[1].k);
+  } else if (surfY > 0) {                                        // 먼 산과 언덕(시차 스크롤, 코드로 그린 대체 그림)
     for (const m of HILLS) {
       for (let x = 0; x < vw; x += 4) {
         const wx = x + camX * m.k;

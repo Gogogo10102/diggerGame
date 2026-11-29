@@ -447,6 +447,10 @@ export const HILLS = [                                     // 먼 산 · 가까�
   { k: 0.08, col: "#8c98ac", top: "#6a7790", h: 78, f: 0.011, a: 1 },
   { k: 0.18, col: "#68785c", top: "#46563f", h: 46, f: 0.018, a: 2.3 },
 ];
+// PixelLab 로 그린 배경 띠 (없으면 아래 코드 언덕). 가로로 이어지는 그림, 아랫변 = 지평선. 파일을 public/assets/sky/ 에 넣으면 자동으로 씀 (docs/background-art.md)
+//   bg_far = 먼 산(시차 0.08) · bg_mid = 가까운 언덕·나무(시차 0.18) · bg_sky = 하늘(가로로 이어지는 그림, 지평선에서 위로 쌓음)
+export const bgFar = sprite(1, 1, () => {}), bgMid = sprite(1, 1, () => {}), bgSky = sprite(1, 1, () => {});
+export const bgLoaded = (cv) => cv.width > 1 && cv.height > 1;
 export const PINE = { body: "#34452f", hi: "#4a5f3f" };
 
 // 상점 건물 (112x48 아트 = 7x3 타일). 지붕 색만 바꿔서 두 건물을 만듦
