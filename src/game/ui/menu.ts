@@ -15,6 +15,7 @@ import { SENS_NAME } from "../systems/input.ts";
 import { TELE_PLACE, atPad, placeTele, respawn, teleCanPlace, teleDurMax, useTele } from "../systems/update.ts";
 import { charFooter, charTabs } from "./dom.ts";
 import { sfx } from "../core/sound.ts";
+import { HOT_SIZE_NAME } from "../render/draw.ts";
 import { lsGet, lsSet, renderInventory } from "./inventory.ts";
 import { el, fmtTime, hideOv, keysReset, mkBtn, openAccountScreen, showOv } from "./overlay.ts";
 
@@ -137,6 +138,10 @@ export function renderSettings(note) {
   bs.appendChild(mkBtn("조작 도움말: " + (S.showHelp ? "켜짐" : "꺼짐"), () => {
     S.showHelp = !S.showHelp; S.helpPinned = S.showHelp;
     renderSettings(S.showHelp ? "도움말을 계속 표시해요" : "도움말을 숨겼어요");
+  }));
+  bs.appendChild(mkBtn("아래 칸 크기: " + HOT_SIZE_NAME[S.hotSize === undefined ? 1 : S.hotSize], () => {   // 화물 칸 줄 + 단축 칸
+    S.hotSize = ((S.hotSize === undefined ? 1 : S.hotSize) + 1) % 3; saveNow(true, true);
+    renderSettings("아래 칸 크기를 '" + HOT_SIZE_NAME[S.hotSize] + "'(으)로 바꿨어요" + (S.hotSize === 2 ? " (화면 폭이 모자라면 보통으로 보여요)" : ""));
   }));
   fsButton(bs, renderSettings);
   bs.appendChild(mkBtn("뒤로", () => renderMenu(), "back"));
