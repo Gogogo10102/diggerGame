@@ -194,7 +194,8 @@ export function rerollOrders() {
 // ---- 자동 채굴기 (2026-11-28 방치형): 지층마다 하나, 그 지층 광물이 시간마다 창고에 쌓임 (실제로 캐지는 않는 계산) ----
 //  1시간에 MINER_DIGS × Lv 번 캔 것으로 쳐서, 지층 광물을 분포(peak) 비율로 나누고 개수는 oreMean(행운 포함)
 //  꺼 둔 동안도 쌓이지만 최대 MINER_CAP_H 시간까지. 받기 = 창고로 (가게 창고를 열 때 자동으로도)
-export const MINER_DIGS = 20, MINER_MAX = 100, MINER_UP = 1.12, MINER_CAP_H = 8;
+//  Lv.1 = 10초에 1번(2026-11-29, 예전 1시간에 20번 → 본전 13시간이 너무 길어서 18배)
+export const MINER_DIGS = 3600 / 10, MINER_MAX = 100, MINER_UP = 1.12, MINER_CAP_H = 8;
 export const layerOres = (i) => ORE_GEN.filter((g) => g.start >= LAYERS[i].from && (i + 1 >= LAYERS.length || g.start < LAYERS[i + 1].from));
 // 지층 i 채굴기의 시간당 개수 { 광물 id: 개수 } (lv 를 주면 그 레벨 기준)
 export function minerRate(i, lv) {
@@ -211,18 +212,27 @@ export function minerCost(i) {
   return Math.round(v / p) * p;
 }
 export const minerOpen = (i) => !!S.acct && S.acct.stats.maxDepth >= LAYERS[i].from + (i ? 1 : 0);   // 가 본 지층만
-// 지금까지 쌓인 것 { id: 개수 } (최대 MINER_CAP_H 시간)
+// 지금까지 쌓인 것 { id: 개수(소수) } (최대 MINER_CAP_H 시간) + 지난번에 받고 남은 조각(P.minerFrac)
 export function minerPending(now) {
   const t = now || Date.now(), out = {};
+  for (const id in P.minerFrac) out[id] = P.minerFrac[id];
   if (!P.minerAt) return out;
   const h = Math.min(MINER_CAP_H, Math.max(0, (t - P.minerAt) / 3600000));
   for (const k in P.miners) { const r = minerRate(Number(k)); for (const id in r) out[id] = (out[id] || 0) + r[id] * h; }
   return out;
 }
+// 받기: 1개가 안 되는 나머지는 버리지 않고 P.minerFrac 에 남겨 다음 받기에 더함 (2026-11-29: 예전엔 받을 때마다 잘려서
+// 창고를 자주 열면 별 조각처럼 드문 광물은 영원히 0개였음)
 export function minerCollect(now) {
   const t = now || Date.now(), got = minerPending(t);
   let n = 0;
-  for (const id in got) { const k = Math.floor(got[id]); if (k > 0) { P.stash[id] = (P.stash[id] || 0) + k; n += k; } }
+  for (const k in P.minerFrac) delete P.minerFrac[k];
+  for (const id in got) {
+    const v = got[id], k = Math.floor(v + 1e-9);                     // (부동소수 오차로 0.9999… 가 남지 않게)
+    if (k > 0) { P.stash[id] = (P.stash[id] || 0) + k; n += k; }
+    const f = v - k;
+    if (f > 1e-9) P.minerFrac[id] = f;
+  }
   P.minerAt = t;
   return n;
 }

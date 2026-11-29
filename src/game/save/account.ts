@@ -30,7 +30,7 @@ export function snapshot() {
   return withChunksSettled(() => ({
     ver: SAVE_VER, id: S.acct.id, name: S.acct.name, created: S.acct.created, updated: Date.now(),
     seed: S.acct.seed, playTime: Math.floor(S.acct.playTime), stats: S.acct.stats,
-    player: { ts: T, x: P.x, y: P.y, fuel: P.fuel, hp: P.hp, tele: P.tele, made: P.made, money: P.money, cargo: P.cargo, stash: P.stash, bars: P.bars, inv: P.inv, items: P.items, eq: P.eq, off: P.off, lv: P.lv, miners: P.miners, minerAt: P.minerAt, layerMax: P.layerMax, facing: P.facing, mech: !!P.mech },
+    player: { ts: T, x: P.x, y: P.y, fuel: P.fuel, hp: P.hp, tele: P.tele, made: P.made, money: P.money, cargo: P.cargo, stash: P.stash, bars: P.bars, inv: P.inv, items: P.items, eq: P.eq, off: P.off, lv: P.lv, miners: P.miners, minerAt: P.minerAt, minerFrac: P.minerFrac, layerMax: P.layerMax, facing: P.facing, mech: !!P.mech },
     settings: { showHelp: S.showHelp, miniOn: S.miniOn === undefined ? null : S.miniOn },
     world: encodeWorld(),
     stones: 1, worldV: 2,
@@ -124,6 +124,8 @@ export function applyAccount(d) {
   P.miners = {};                                                  // 자동 채굴기 (2026-11-28, 옛 세이브는 없음)
   if (pl.miners && typeof pl.miners === "object") for (const k in pl.miners) { const i = Math.floor(Number(k)), v = Math.floor(Number(pl.miners[k])); if (i >= 0 && i < LAYERS.length && v > 0) P.miners[i] = Math.min(MINER_MAX, v); }
   P.minerAt = Number.isFinite(pl.minerAt) && pl.minerAt > 0 ? Math.min(Date.now(), pl.minerAt) : 0;
+  P.minerFrac = {};                                               // 받고 남은 조각 (2026-11-29, 옛 세이브는 없음 → 빈 것)
+  if (pl.minerFrac && typeof pl.minerFrac === "object") for (const k in pl.minerFrac) { const v = Number(pl.minerFrac[k]); if (TILE[k] && v > 0 && v < 1) P.minerFrac[k] = v; }
   P.hp = Number.isFinite(pl.hp) ? Math.max(0, Math.min(maxHp(), pl.hp)) : maxHp();   // 체력 (2026-11-28, 옛 세이브는 가득)
   P.layerMax = Math.max(0, Math.min(LAYERS.length - 1, pl.layerMax | 0));
   P.facing = pl.facing < 0 ? -1 : 1;

@@ -786,6 +786,31 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   const bad32 = JSON.parse(JSON.stringify(sv31)); bad32.furnace = { lv: 99, q: [{ m: "zz", left: 1 }, { m: "cu", left: -5 }] }; bad32.player.bars = { zz: 5, cu: "abc", fe: 2 };
   t32.ev("applyAccount(" + JSON.stringify(bad32) + ")");
   ok(t32.ev("acct.furnace.lv") === 4 && t32.ev("acct.furnace.q.length") === 1 && t32.ev("acct.furnace.q[0].left") === 0 && t32.ev("JSON.stringify(P.bars)") === '{"fe":2}', "잘못된 용광로/주괴 값 정리");
+  // 실제 시각 기준 (2026-11-29): 다른 창 · 탭 숨김 · 게임 끔 동안에도 진행, 다시 켜면 밀린 만큼 한꺼번에
+  t32.ev("globalThis.__rnd = Math.random; Math.random = () => 0.01; acct.furnace.lv = 1; acct.furnace.q = []; P.bars = {}; P.stash = { 2: 100, 3: 30, 6: 100 }");
+  t32.ev("furnaceSmelt('cu', 2)");
+  t32.ev("openStorage()"); await t32.tick();
+  t32.run(60 * 5);
+  ok(t32.ev("state") === "menu" && t32.ev("P.bars.cu") === 1 && t32.ev("acct.furnace.q.length") === 1 && Math.abs(t32.ev("acct.furnace.q[0].left") - 3) < 0.1, "창고 창이 열려 있어도 진행 (5초 → 구리 주괴 1개, 다음 것 3초 남음)");
+  t32.ev("closeMenu()"); t32.wait(10000); t32.run(1);
+  ok(t32.ev("P.bars.cu") === 2 && t32.ev("acct.furnace.q.length") === 0 && t32.ev("msg").includes("주괴 2개 완성"), "화면이 안 도는 동안(탭 숨김·화면 끔)에 지난 시간만큼 한꺼번에 완성");
+  t32.ev("furnaceSmelt('cu', 3)"); t32.wait(6000); t32.run(1);
+  ok(t32.ev("P.bars.cu") === 3 && t32.ev("acct.furnace.q.length") === 2 && Math.abs(t32.ev("acct.furnace.q[0].left") - 2) < 0.1, "남은 시간은 다음 주괴로 넘어감 (6초 → 1개 + 2초)");
+  const svT = JSON.parse(JSON.stringify(t32.ev("snapshot()")));
+  ok(svT.furnace.at > 0 && svT.furnace.q.length === 2, "저장에 재련 시각(at) 포함");
+  t32.wait(60000);                                                      // 게임을 1분 꺼 둠
+  t32.ev("applyAccount(" + JSON.stringify(svT) + ")");
+  ok(t32.ev("acct.furnace.q.length") === 2, "불러온 직후엔 아직 대기열 그대로");
+  t32.run(1);
+  ok(t32.ev("P.bars.cu") === 5 && t32.ev("acct.furnace.q.length") === 0, "껐다 켜면 꺼 둔 동안 밀린 만큼 완성");
+  const oldT = JSON.parse(JSON.stringify(svT)); delete oldT.furnace.at; oldT.updated = t32.ev("Date.now()") - 30000;
+  t32.ev("applyAccount(" + JSON.stringify(oldT) + ")"); t32.run(1);
+  ok(t32.ev("P.bars.cu") === 5 && t32.ev("acct.furnace.q.length") === 0 && t32.ev("acct.furnace.at") > 0, "옛 세이브(at 없음)는 저장한 때부터 계산 (30초 → 2개 완성)");
+  t32.ev("furnaceSmelt('cu', 1); acct.furnace.at = Date.now() + 1e6"); t32.run(1);
+  ok(t32.ev("acct.furnace.q.length") === 1 && t32.ev("acct.furnace.q[0].left") === 4 && t32.ev("acct.furnace.at") <= t32.ev("Date.now()"), "시계가 뒤로 가면 그때부터 다시 셈 (한꺼번에 끝나지 않음)");
+  t32.ev("acct.furnace.q[0].left = 4; P.money = 6000"); t32.wait(2000); t32.ev("furnaceUpgrade()"); t32.wait(1000); t32.run(1);
+  ok(t32.ev("acct.furnace.lv") === 2 && Math.abs(t32.ev("acct.furnace.q[0].left") - (4 - 2 - 1.5)) < 0.1, "강화 전 시간은 예전 속도, 강화 뒤는 새 속도(x1.5)");
+  t32.ev("furnaceClear(); Math.random = globalThis.__rnd");
   // 그리기 오류 없음
   t32.ev("P.x = 4 * T + 16; P.y = (SURF - 1) * T - 20"); t32.run(30);
   ok(t32.ev("state") === "play" && t32.ev("nearFurnace") === true, "용광로 앞에서 그리기 정상");
@@ -1647,6 +1672,32 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   await t99.click("자동 채굴기");
   ok(t99.texts().some((x) => x === "흙층") && t99.texts().some((x) => x.startsWith("Lv 업 · ")), "자동 채굴기 창: 지층마다 Lv 업");
   t99.key("Escape"); await t99.tick();
+  // 자동 채굴기 속도 (2026-11-29): Lv.1 = 10초에 1번(시간당 360번) → 본전 1시간 안
+  t99.ev("P.miners = {}");
+  const hrVal = t99.ev("(() => { const r = minerRate(0, 1); let v = 0; for (const id in r) v += r[id] * TILE[id].value; return v; })()"), mCost = t99.ev("minerCost(0)");
+  ok(t99.ev("MINER_DIGS") === 360 && t99.ev("MINER_CAP_H") === 8 && mCost / hrVal > 0.5 && mCost / hrVal < 1, "Lv.1 = 시간당 360번 캐기 · 흙층 설치비 " + mCost + "원 → 본전 약 " + Math.round(mCost / hrVal * 60) + "분");
+  // 나머지 넘기기 (2026-11-29): 1초마다 받아도 1개 미만 조각이 버려지지 않음
+  t99.ev("P.miners = { 0: 1 }; P.minerFrac = {}; P.stash = {}; globalThis.__mt = Date.now(); P.minerAt = __mt");
+  const rare = t99.ev("(() => { const r = minerRate(0); return Object.keys(r).sort((a, b) => r[a] - r[b])[0]; })()");
+  ok(t99.ev("minerRate(0)[" + rare + "] / 3600") < 1, "가장 드문 광물(" + rare + ")은 1초에 1개 미만");
+  t99.ev("for (let k = 1; k <= 600; k++) minerCollect(__mt + k * 1000)");
+  const want = t99.ev("minerRate(0)[" + rare + "] * 600 / 3600"), got = t99.ev("(P.stash[" + rare + "] || 0) + (P.minerFrac[" + rare + "] || 0)");
+  ok(Math.abs(got - want) < 1e-6 && t99.ev("P.stash[" + rare + "] || 0") === Math.floor(want + 1e-9), "1초마다 600번 받아도 드문 광물이 쌓임 (" + t99.ev("P.stash[" + rare + "] || 0") + "개 + 조각 " + (got % 1).toFixed(2) + ")");
+  ok(t99.ev("Object.values(P.minerFrac).every((v) => v > 0 && v < 1)") && t99.ev("Object.keys(minerPending(__mt + 600000)).includes(String(" + rare + "))"), "남은 조각은 0~1 사이 · 쌓인 것에 포함");
+  ok(t99.ev("(() => { const d = snapshot(); const f = JSON.stringify(P.minerFrac); P.minerFrac = {}; applyAccount(d); return JSON.stringify(P.minerFrac) === f; })()"), "남은 조각이 저장됨");
+  ok(t99.ev("(() => { const d = snapshot(); delete d.player.minerFrac; applyAccount(d); return JSON.stringify(P.minerFrac) === '{}'; })()"), "옛 세이브는 조각 없음");
+  ok(t99.ev("(() => { const d = snapshot(); d.player.minerFrac = { 6: 0.5, 999: 0.3, 2: 'x', 3: 1.5, 20: -1 }; applyAccount(d); return JSON.stringify(P.minerFrac) === '{\"6\":0.5}'; })()"), "잘못된 조각 값은 버림");
+  // 창이 열려 있는 동안 1초마다 늘어남
+  t99.ev("P.miners = { 0: 1 }; P.minerFrac = {}; P.minerAt = Date.now(); renderMiners()"); await t99.tick();
+  const pendTxt = () => t99.texts().find((x) => x.startsWith("쌓인 것 "));
+  const p0 = pendTxt();
+  t99.wait(3600 * 1000);                                               // 화면은 그대로 두고 1시간
+  await new Promise((r) => setTimeout(r, 1150));
+  const p1 = pendTxt();
+  ok(p0 === "쌓인 것 0개" && p1 !== p0 && t99.ev("S.minerTimer") > 0, "자동 채굴기 창: 열어 둔 동안 1초마다 쌓인 수가 늘어남 (" + p0 + " → " + p1 + ")");
+  t99.key("Escape"); await t99.tick();
+  await new Promise((r) => setTimeout(r, 1100));
+  ok(!t99.ev("S.minerTimer"), "창을 닫으면 1초 갱신이 멈춤");
   // 휴대폰 세로(D): 인벤토리가 열리고 칸이 있음
   const t100 = boot(path, { w: 390, h: 844, touch: true }); t100.run(5); await login(t100, "IdleM"); t100.run(5);
   t100.ev("P.cargo = { 6: 40 }"); t100.ev("openInventory()"); await t100.tick();
