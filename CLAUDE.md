@@ -118,7 +118,7 @@ docs/                  plan.md decisions.md
   **화물 = 칸 × 칸당 쌓기**(`STAT.cargo` 칸 · `STAT.stack`, 화물 장비 fx `{cargo, stack}`: 6칸×200 ~ 30칸×2000만). `cargoAdd`·`cargoRoom`·`cargoUsed`. 넘치면 바닥에 떨어짐.
   **플레이 화면 아래 가운데** = 화물 칸 줄 + 단축 9칸(`drawHotbar`·`hotLayout`, draw.ts), 캐면 그 칸이 튀고 "+n"(`S.cargoPop`·`S.cargoGain`).
   **인벤토리**(inventory.ts): PC = 시안 A(왼쪽 장비·초상, 오른쪽 화물/창고/주괴 9열 칸 + 단축 칸), 휴대폰(폭 600 미만) = 시안 D(5열, style.css @media). 패널은 `.pnl.inv`(overlay.ts 가 root 의 inv 클래스를 옮김).
-  **창고 = 마을 창 첫 탭**(시안 C, `openStorage`·`renderStorage`): 캐 온 것은 [보관]을 눌러야 창고로(자동으로 안 옮김). 화물에서 바로 팔거나 창고에서 팔기. 창고는 칸 무제한.
+  **창고 = 마을 창 첫 탭**(2026-11-30 HTML 창 → 캔버스 탭, `S.state === "store"` · `drawStorageModal`(townUI.ts) · 동작 `storeAct`·`storeList`(inventory.ts) · `openStorage(collect)`): 위 일괄 버튼 4개 · 화물 칸 | 창고 칸(넘치면 ▲▼·휠로 밀기, `S.stoScroll`) · 아래 고른 칸 상세 + 버튼. 탭 줄 자리가 상점·제작과 같고 [ ] 로 오감. 키: 방향키 고르기 · Enter 보관/꺼내기 · Space 팔기 · B 모두 보관 · F 창고 모두 팔기. [자동 채굴기]는 HTML 창(`renderMiners`)을 열고 [창고로]로 돌아옴. 캐 온 것은 [보관]을 눌러야 창고로(자동으로 안 옮김). 화물에서 바로 팔거나 창고에서 팔기. 창고는 칸 무제한.
   **자동 채굴기**(town.ts `minerRate`·`minerCost`·`minerCollect`, 세이브 `player.miners`·`minerAt`·`minerFrac`): 가 본 지층마다 하나, Lv.1~100(Lv.1 = 10초에 1번, `MINER_DIGS` 360/시간 × Lv), 그 지층 광물이 시간마다 쌓임(꺼 둔 동안도 최대 `MINER_CAP_H` 8시간) → [받기]로 창고에. 1개 미만 조각은 `P.minerFrac` 에 남겨 다음 받기에 더함. 창은 열어 둔 동안 1초마다 쌓인 수를 다시 셈. 지나온 지층 광물은 이걸로 모음.
   제작 재료 광물 개수는 크게(예전 × yield × 4). 용광로는 원석 10개 → 주괴 1개.
 - **경제(2026-11-28 개편, 값은 위 방치형 개편으로 다시 바뀜)**: 광물 값 10배(석탄 60 ~ 미스릴 6천원), 장비 3천원(철 곡괭이) ~ 120억원(로봇 부품·탱크·화물 8단계). 소모품·제작비·업적 보상·용광로 강화도 같이 올림.

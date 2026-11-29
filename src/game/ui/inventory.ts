@@ -5,7 +5,7 @@ import { ICON, getMiner, oreIcon } from "../art/sprites.ts";
 import { LAYERS, ORE_ORDER, TILE, cnum, won } from "../core/config.ts";
 import { P } from "../core/player.ts";
 import { S } from "../core/state.ts";
-import { EQUIP_FIXED, FUEL_DIG, FUEL_IDLE, FUEL_THRUST, SLOT_BASE, STAT, cargoRoom, cargoSlots, cargoStack, cargoUsed, equipSlot, equipToggle, maxFuel, maxHp, slotItem, worn } from "../core/stats.ts";
+import { EQUIP_FIXED, say, FUEL_DIG, FUEL_IDLE, FUEL_THRUST, SLOT_BASE, STAT, cargoRoom, cargoSlots, cargoStack, cargoUsed, equipSlot, equipToggle, maxFuel, maxHp, slotItem, worn } from "../core/stats.ts";
 import { fxNum, fxText } from "../art/buildings.ts";
 import { saveNow } from "../save/account.ts";
 import { CONS, HOT, visR } from "../data/consumables.ts";
@@ -207,73 +207,33 @@ export function cargoSell(id, n) {                                   // 화물�
   if (k > 0) sellOre(id, k);
   return k;
 }
-export function openStorage() {
+// 창고 = 마을 창의 첫 탭 (캔버스, townUI.ts 의 drawStorageModal). 열 때 자동 채굴기에 쌓인 것을 같이 받음
+export function openStorage(collect = true) {
   if (!S.acct) return;
-  S.state = "menu"; S.stoSel = null; keysResetTown();
-  const n = Object.keys(P.miners).length ? minerCollect() : 0;     // 자동 채굴기에 쌓인 건 창고를 열 때 같이 받음
-  if (n > 0) saveNow(true, true);
-  renderStorage(n > 0 ? "자동 채굴기에서 " + cnum(n) + "개가 창고로 들어왔어요" : null);
+  if (S.state === "menu") hideOv();
+  S.invOpen = false; S.state = "store"; S.stoSel = null; S.stoScroll = { cargo: 0, stash: 0 }; keysResetTown();
+  const n = collect && Object.keys(P.miners).length ? minerCollect() : 0;
+  if (n > 0) { saveNow(true, true); say("자동 채굴기에서 " + cnum(n) + "개가 창고로 들어왔어요"); }
 }
 function keysResetTown() { S.stick = null; touch.l = touch.r = touch.u = touch.d = false; }
-export function renderStorage(note) {
-  S.invOpen = false;
-  const root = el("div", "inv");
-  root.appendChild(el("h2", null, "창고"));
-  root.appendChild(el("p", note ? "msg" : "dim", note || "화물은 [보관]을 눌러야 창고로 가요 · 화물에서 바로 팔거나, 창고에 모아 두고 팔아도 돼요"));
-  const after = (msg) => { saveNow(true, true); renderStorage(msg); };
-  const box = (title, sub, cls, cells, side, minN) => {
-    const b = el("div", "ia-box"), hd = el("div", "ia-hd");
-    hd.appendChild(el("b", null, title)); hd.appendChild(el("span", null, sub)); b.appendChild(hd);
-    const g = el("div", "ia-grid " + cls);
-    for (let k = 0; k < Math.max(minN, cells.length); k++) {
-      const c = cells[k];
-      const on = c && S.stoSel && S.stoSel.side === side && S.stoSel.id === c.id;
-      g.appendChild(c ? cellEl(oreIcon[c.id], c.n, { full: c.full, sel: on, title: TILE[c.id].name, click: () => { S.stoSel = on ? null : { side, id: c.id }; renderStorage(); } }) : cellEl(null));
-    }
-    b.appendChild(g);
-    return b;
-  };
-  const cc = invCells("cargo"), sc = invCells("stash");
-  const wrap = el("div", "ic");
-  wrap.appendChild(box("화물", cargoUsed() + "/" + cargoSlots() + "칸 · 칸당 " + cnum(cargoStack()), "cg", cc, "cargo", cargoSlots()));
-  const mid = el("div", "ic-mid");
-  const cargoVal = Object.keys(P.cargo).reduce((a, id) => a + TILE[id].value * P.cargo[id], 0) * STAT.sell;
-  const stashVal = stashValue();
-  mid.appendChild(mkBtn("모두 보관 →", () => { let n = 0; for (const id of Object.keys(P.cargo)) n += stashMove(id, Infinity); sfx("pickup"); after(n ? "화물 " + cnum(n) + "개를 창고에 보관했어요" : "화물이 비어 있어요"); }, cc.length ? "pri" : "off"));
-  mid.appendChild(mkBtn("화물 모두 팔기 · " + won(cargoVal), () => { for (const id of Object.keys(P.cargo)) cargoSell(id, Infinity); after(); }, cc.length ? "" : "off"));
-  mid.appendChild(mkBtn("창고 모두 팔기 · " + won(stashVal), () => { sellStash(); after(); }, sc.length ? "" : "off"));
-  wrap.appendChild(mid);
-  wrap.appendChild(box("창고", "칸 무제한", "sg", sc, "stash", 24));
-  root.appendChild(wrap);
-  // 고른 칸
-  const det = el("div", "ia-det"), sel = S.stoSel;
-  const have = sel ? (sel.side === "cargo" ? P.cargo[sel.id] : P.stash[sel.id]) || 0 : 0;
-  if (sel && have > 0) {
-    const id = sel.id, unit = TILE[id].value * STAT.sell;
-    det.appendChild(iconEl(oreIcon[id], 32));
-    det.appendChild(el("b", null, TILE[id].name));
-    det.appendChild(el("span", null, (sel.side === "cargo" ? "화물 " : "창고 ") + have.toLocaleString("ko-KR") + "개 · 개당 " + won(unit)));
-    if (sel.side === "cargo") {
-      det.appendChild(mkBtn("보관", () => { const k = stashMove(id, Infinity); sfx("pickup"); after(TILE[id].name + " " + cnum(k) + "개 보관"); }, "pri"));
-      det.appendChild(mkBtn("팔기 · " + won(unit * have), () => { cargoSell(id, Infinity); after(); }));
-    } else {
-      const room = Math.min(have, cargoRoom(id));
-      det.appendChild(mkBtn("꺼내기", () => { const k = stashTake(id, Infinity); after(k ? TILE[id].name + " " + cnum(k) + "개를 화물로" : "화물에 빈 칸이 없어요"); }, room > 0 ? "info" : "off"));
-      det.appendChild(mkBtn("1개 팔기", () => { sellOre(id, 1); after(); }));
-      det.appendChild(mkBtn("모두 팔기 · " + won(unit * have), () => { sellOre(id, Infinity); after(); }));
-    }
-  } else det.appendChild(el("span", "dim", "칸을 누르면 보관·꺼내기·팔기"));
-  root.appendChild(det);
-  const bs = el("div", "btns");
-  const go = (k) => () => { hideOv(); S.invOpen = false; switchTown(k); };
-  bs.appendChild(mkBtn("상점", go("shop"), "info"));
-  bs.appendChild(mkBtn("제작", go("craft"), "info"));
-  bs.appendChild(mkBtn("용광로", go("furnace"), "info"));
-  bs.appendChild(mkBtn("주괴·의뢰", go("sell"), "info"));
-  bs.appendChild(mkBtn("자동 채굴기", () => renderMiners(), "pri"));
-  bs.appendChild(mkBtn("닫기", closeMenu, "back"));
-  root.appendChild(bs);
-  showOv(root);
+// 창고 창의 동작 (버튼·키 공용). 고른 칸 S.stoSel = { side, id }
+export function storeAct(a) {
+  const sel = S.stoSel, id = sel && sel.id, name = id ? TILE[id].name : "";
+  const done = (msg) => { saveNow(true, true); if (msg) say(msg); };
+  if (a === "keepall") { let n = 0; for (const k of Object.keys(P.cargo)) n += stashMove(+k, Infinity); sfx("pickup"); done(n ? "화물 " + cnum(n) + "개를 창고에 보관했어요" : "화물이 비어 있어요"); }
+  else if (a === "sellcargo") { for (const k of Object.keys(P.cargo)) cargoSell(+k, Infinity); done(); }
+  else if (a === "sellstash") { sellStash(); done(); }
+  else if (!sel || !((sel.side === "cargo" ? P.cargo[id] : P.stash[id]) > 0)) return;
+  else if (a === "keep" && sel.side === "cargo") { const k = stashMove(id, Infinity); sfx("pickup"); done(name + " " + cnum(k) + "개 보관"); }
+  else if (a === "take" && sel.side === "stash") { const k = stashTake(id, Infinity); if (!k) say("화물에 빈 칸이 없어요"); else { sfx("pickup"); done(name + " " + cnum(k) + "개를 화물로"); } }
+  else if (a === "sell1" && sel.side === "stash") { sellOre(id, 1); done(); }
+  else if (a === "sellall") { if (sel.side === "cargo") cargoSell(id, Infinity); else sellOre(id, Infinity); done(); }
+  if (S.stoSel && !((S.stoSel.side === "cargo" ? P.cargo[id] : P.stash[id]) > 0)) S.stoSel = a === "keep" && P.stash[id] > 0 ? { side: "stash", id } : null;   // 다 옮기거나 팔아 비면 풀기 (보관하면 창고 쪽 칸을 고름)
+}
+// 칸 고르기·옮기기용 평평한 목록 (화물 칸 → 창고 칸 순서)
+export function storeList() {
+  return [...invCells("cargo").map((c) => ({ side: "cargo", id: c.id })).filter((c, i, a) => a.findIndex((d) => d.id === c.id) === i),
+          ...invCells("stash").map((c) => ({ side: "stash", id: c.id }))];
 }
 
 // ---- 자동 채굴기 창 (2026-11-28 방치형): 지층마다 설치·레벨 업, 시간당 개수, 쌓인 것 받기 ----
@@ -317,7 +277,7 @@ export function renderMiners(note) {
   });
   root.appendChild(tb);
   const bs = el("div", "btns");
-  bs.appendChild(mkBtn("창고로", () => renderStorage(), "info"));
+  bs.appendChild(mkBtn("창고로", () => openStorage(false), "info"));
   bs.appendChild(mkBtn("닫기", closeMenu, "back"));
   root.appendChild(bs);
   showOv(root);

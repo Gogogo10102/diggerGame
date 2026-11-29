@@ -3,16 +3,17 @@ import "./draw.ts";   // 실행 순서 보장: 바로 앞 모듈을 먼저 실�
 import { CAT_IMG, FX_NAME, TAB_IMG, UIK, fxNum, fxText } from "../art/buildings.ts";
 import { itemIcon } from "../art/itemIcons.ts";
 import { ICON, oreIcon } from "../art/sprites.ts";
-import { TILE, won } from "../core/config.ts";
+import { TILE, cnum, won } from "../core/config.ts";
 import { P } from "../core/player.ts";
 import { S } from "../core/state.ts";
-import { EQUIP_FIXED, SLOT_OF, STAT, worn } from "../core/stats.ts";
+import { EQUIP_FIXED, SLOT_OF, STAT, cargoRoom, cargoSlots, cargoStack, cargoUsed, worn } from "../core/stats.ts";
 import { SHOP_TABS, craftTabs, fixTab, shopTabs } from "../data/consumables.ts";
 import { CATS, ITEMS, LV_MAX, itemLv, lvCost, reqMet } from "../data/items.ts";
 import { RECIPE_CATS } from "../data/recipes.ts";
 import { GLYPH, MT, SY, blit, btnPx, btnTxt, ctx, rivet, titleTxt, glyph, hazard, keycap, panel, pxBox, segBar, setFont, txt, well } from "./util.ts";
 import { BARS, BAR_KEYS, BAR_MULT, FURNACE_LV, ORE_PER_BAR, SKILL_COST, SKILL_STEP, barIcon, furnaceCan, matHave, matIcon, matName, smeltRate } from "../systems/furnace.ts";
 import { TOWN, shopBtn, townActive } from "../systems/input.ts";
+import { invCells } from "../ui/inventory.ts";
 import { ORDER_N, SELL_KEYS, SELL_ORES, ensureOrders, orderPay, orderRerollCost, stashValue, unitPrice } from "../systems/town.ts";
 
 // =====================================================================
@@ -920,4 +921,83 @@ export function drawFurnaceModal(vw, vh) {
     uiBtn(f.cx + hw + gap, upY, hw, 42, sc ? "성공률 +5%" : "성공률 최고", sc ? fitText(money(sc.money) + " + " + BARS[sc.bar].name.replace(" 주괴", "") + " " + sc.n, hw - 24, 12) : null, sc ? "gold" : "steel", canK, sc ? "fskill" : null);
   } else uiBtn(bx, upY, upW, bh, upLabel, nx ? money(nx.cost) : null, "gold", !!nx && P.money >= nx.cost, nx ? "fup" : null);
   if (narrow && !(S.msgT > 0)) txt(fitText(note, f.cw, 12), f.cx, f.noteY, canSel > 0 && !full ? SY.dim : SY.warn, 12);
+}
+
+// ---------------------------------------------------------------------
+//  창고 (2026-11-30: HTML 창 → 마을 창 첫 탭. 다른 탭과 버튼 자리가 같음)
+//   위 = 일괄 버튼 · 가운데 = 화물 칸 | 창고 칸 (넘치면 ▲▼·휠로 밀기) · 아래 = 고른 칸 상세 + 버튼
+// ---------------------------------------------------------------------
+export function drawStorageModal(vw, vh) {
+  const f = townFrame(vw, vh, "창고", null, 0, null, "[ ] 건물 이동 · ←→↑↓ 고르기 · Enter 보관/꺼내기 · Space 팔기 · B 모두 보관 · F 창고 모두 팔기 · Esc 닫기");
+  const narrow = f.narrow, low = f.short && !narrow, gap = 8;
+  const cc = invCells("cargo"), sc = invCells("stash"), sel = S.stoSel;
+  const cargoVal = Object.keys(P.cargo).reduce((a, id) => a + TILE[id].value * P.cargo[id], 0) * STAT.sell;
+  // ---- 위: 일괄 버튼 ----
+  const bh = narrow || low ? 32 : 40, nb = 4, perRow = narrow ? 2 : 4, bw = Math.floor((f.cw - gap * (perRow - 1)) / perRow);
+  const top = [
+    [narrow ? "모두 보관" : "모두 보관 →", null, "go", cc.length > 0, "stoact", "keepall"],
+    [narrow ? "화물 팔기" : "화물 모두 팔기", narrow || low ? null : won(cargoVal), "gold", cc.length > 0, "stoact", "sellcargo"],
+    [narrow ? "창고 팔기" : "창고 모두 팔기", narrow || low ? null : won(stashValue()), "gold", sc.length > 0, "stoact", "sellstash"],
+    [narrow ? "채굴기" : "자동 채굴기", null, "plain", true, "stominer", null],
+  ];
+  top.forEach(([l, sub, kind, on, act, arg], i) => {                 // 좁은 화면은 2 x 2
+    const col = i % perRow, bx = f.cx + col * (bw + gap);
+    uiBtn(bx, f.cy + Math.floor(i / perRow) * (bh + 6), col === perRow - 1 ? f.cx + f.cw - bx : bw, bh, l, sub, kind, on, act, arg);
+  });
+  const topH = Math.ceil(nb / perRow) * bh + (Math.ceil(nb / perRow) - 1) * 6;
+  // ---- 가운데: 화물 | 창고 ----
+  const fh = narrow ? 100 : low ? 56 : 64;                            // 아래 상세 칸 높이
+  const y0 = f.cy + topH + 8, y1 = f.cy + f.ch - fh - 12, H = y1 - y0;
+  const cs = narrow ? 36 : low ? 32 : 44;
+  S.stoRects = {};
+  const panelAt = (side, x, y, w, h, cells, total, title) => {
+    kit("detail", x, y, w, h) || well(x, y, w, h);
+    txt(fitText(title, w - 110, 12), x + 18, y + 16, SY.dim, 12, "left", SY.ink);             // 판 테두리(리벳) 안쪽에
+    const gx = x + 16, gy = y + 36, gw = w - 32, gh = h - 36 - 16;
+    const cols = Math.max(1, Math.floor((gw + 4) / (cs + 4))), rows = Math.max(1, Math.floor((gh + 4) / (cs + 4)));
+    const n = Math.max(total, side === "stash" ? cols * rows : 0), allRows = Math.ceil(n / cols), max = Math.max(0, allRows - rows);
+    const sc0 = S.stoScroll || (S.stoScroll = { cargo: 0, stash: 0 });
+    if (S.stoFollow && sel && sel.side === side) {                    // 키로 고른 칸이 보이게 밀기
+      const k = cells.findIndex((c) => c.id === sel.id), r = k < 0 ? -1 : Math.floor(k / cols);
+      if (r >= 0 && r < sc0[side]) sc0[side] = r; else if (r >= sc0[side] + rows) sc0[side] = r - rows + 1;
+    }
+    sc0[side] = Math.max(0, Math.min(max, sc0[side] || 0));
+    S.stoRects[side] = { x, y, w, h, max };
+    if (max > 0) {                                                     // 칸이 넘칠 때만 ▲▼
+      uiBtn(x + w - 84, y + 10, 32, 24, "▲", null, "plain", sc0[side] > 0, "stoscr", { side, d: -1 });
+      uiBtn(x + w - 50, y + 10, 32, 24, "▼", null, "plain", sc0[side] < max, "stoscr", { side, d: 1 });
+    }
+    const gox = gx + Math.floor((gw - (cols * (cs + 4) - 4)) / 2);
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const k = (sc0[side] + r) * cols + c;
+      if (k >= n) continue;
+      const cx = gox + c * (cs + 4), cy = gy + r * (cs + 4), cell = cells[k];
+      kit("slot", cx, cy, cs, cs) || (ctx.fillStyle = SY.ink, ctx.fillRect(cx, cy, cs, cs), ctx.fillStyle = SY.wellDk, ctx.fillRect(cx + 2, cy + 2, cs - 4, cs - 4));
+      if (!cell) continue;
+      drawPx(oreIcon[cell.id], cx + 4, cy + 4, cs - 8);
+      txt(cnum(cell.n), cx + cs - 4, cy + cs - 15, cell.full ? SY.gold : "#fff", 12, "right", SY.ink);
+      if (sel && sel.side === side && sel.id === cell.id) { ctx.strokeStyle = SY.y; ctx.lineWidth = 2; ctx.strokeRect(cx + 1, cy + 1, cs - 2, cs - 2); }
+      shopBtn.push({ x: cx, y: cy, w: cs, h: cs, act: "stocell", arg: { side, id: cell.id } });
+    }
+  };
+  const ct = "화물 " + cargoUsed() + "/" + cargoSlots() + "칸 · 칸당 " + cnum(cargoStack()), st = "창고 · 칸 무제한";
+  if (narrow) {
+    const ph = Math.floor((H - gap) / 2);
+    panelAt("cargo", f.cx, y0, f.cw, ph, cc, Math.max(cargoSlots(), cc.length), ct);
+    panelAt("stash", f.cx, y0 + ph + gap, f.cw, H - ph - gap, sc, sc.length, st);
+  } else {
+    const pw = Math.floor((f.cw - gap) / 2);
+    panelAt("cargo", f.cx, y0, pw, H, cc, Math.max(cargoSlots(), cc.length), ct);
+    panelAt("stash", f.cx + pw + gap, y0, f.cw - pw - gap, H, sc, sc.length, st);
+  }
+  S.stoFollow = false;
+  // ---- 아래: 고른 칸 ----
+  const have = sel ? (sel.side === "cargo" ? P.cargo[sel.id] : P.stash[sel.id]) || 0 : 0;
+  if (sel && have > 0) {
+    const id = sel.id, unit = TILE[id].value * STAT.sell, cg = sel.side === "cargo";
+    const btns = cg
+      ? [{ label: "보관", kind: "go", on: true, act: "stoact", arg: "keep", w: 88 }, { label: "팔기", sub: won(unit * have), kind: "gold", on: true, act: "stoact", arg: "sellall", w: 120 }]
+      : [{ label: "꺼내기", kind: "plain", on: cargoRoom(id) > 0, act: "stoact", arg: "take", w: 88 }, { label: "1개 팔기", kind: "gold", on: true, act: "stoact", arg: "sell1", w: 96 }, { label: "모두 팔기", sub: won(unit * have), kind: "gold", on: true, act: "stoact", arg: "sellall", w: 120 }];
+    townFooter(f, fh, [[TILE[id].name + " · " + (cg ? "화물 " : "창고 ") + have.toLocaleString("ko-KR") + "개", "#fff", 16], ["개당 " + won(unit) + " · " + (cg ? "화물은 [보관]을 눌러야 창고로 가요" : "화물이 가득이면 꺼낼 수 없어요"), SY.dim, 12]], btns);
+  } else townFooter(f, fh, [["칸을 눌러 고르세요", SY.dim, 16], ["보관 · 꺼내기 · 팔기", SY.mute, 12]], []);
 }
