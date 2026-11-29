@@ -68,8 +68,41 @@ export function renderMenu(note) {
   if (Math.floor(P.y / T) >= SURF && P.dead <= 0) bs.appendChild(mkBtn("구조 요청 (지상으로)", renderRescue, "del"));
   bs.appendChild(mkBtn("새 광산 찾기", renderNewMine));
   bs.appendChild(mkBtn("설정", () => renderSettings()));
+  fsButton(bs, renderMenu);
   bs.appendChild(mkBtn("저장 코드 내보내기", renderExport, "info"));
   bs.appendChild(mkBtn("계정 전환", async () => { await saveNow(true); openAccountScreen(); }));
+  root.appendChild(bs);
+  showOv(root);
+}
+// ---- 전체화면 (2026-11-29) ----
+// 안드로이드·PC 브라우저는 Fullscreen API 로 바로, 아이폰(사파리·카카오톡 안 브라우저)은 막혀 있어서 '홈 화면에 추가'로 연 앱이 전체화면.
+const fsDoc: any = document, fsNav: any = typeof navigator !== "undefined" ? navigator : {};   // (테스트 화면엔 navigator 가 없음)
+const fsActive = () => !!(fsDoc.fullscreenElement || fsDoc.webkitFullscreenElement);
+const fsCan = () => !!(fsDoc.fullscreenEnabled || fsDoc.webkitFullscreenEnabled);
+const fsApp = () => fsNav.standalone === true || (typeof matchMedia === "function" && matchMedia("(display-mode: fullscreen), (display-mode: standalone)").matches);
+async function fsToggle(back) {
+  try {
+    if (fsActive()) await (fsDoc.exitFullscreen || fsDoc.webkitExitFullscreen).call(fsDoc);
+    else { const r: any = document.documentElement; await (r.requestFullscreen || r.webkitRequestFullscreen).call(r, { navigationUI: "hide" }); }
+    try { await (screen as any).orientation.lock("landscape"); } catch (e) { /* 못 잠그면 그대로(세로 유지) */ }
+    back(fsActive() ? "전체화면으로 바꿨어요" : "전체화면을 껐어요");
+  } catch (e) { back("전체화면을 켜지 못했어요 (이 브라우저는 막아 둠)"); }
+}
+export function fsButton(bs, back) {                                // 메뉴·설정에 같은 버튼
+  if (fsApp()) return;                                              // 이미 전체화면 앱으로 연 상태 → 버튼 필요 없음
+  const label = "전체화면: " + (fsActive() ? "켜짐" : "꺼짐");
+  bs.appendChild(mkBtn(label, () => { if (fsCan()) fsToggle(back); else renderFullscreenHelp(back); }, fsActive() ? "pri" : "info"));
+}
+export function renderFullscreenHelp(back) {
+  const ua = fsNav.userAgent || "", kakao = /KAKAOTALK/i.test(ua), ios = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && fsNav.maxTouchPoints > 1);
+  const root = el("div");
+  root.appendChild(el("h2", null, "전체화면으로 하기"));
+  root.appendChild(el("p", null, ios ? "아이폰은 브라우저에서 바로 전체화면이 안 돼요. '홈 화면에 추가'해서 열면 주소창 없이 꽉 차게 나와요." : "이 브라우저는 전체화면 버튼을 지원하지 않아요. 홈 화면에 추가해서 열면 주소창 없이 꽉 차게 나와요."));
+  if (kakao) root.appendChild(el("p", "warn", "① 카카오톡 안에서 열었다면 먼저 오른쪽 아래 ⋯ → '다른 브라우저로 열기'(사파리·크롬)."));
+  root.appendChild(el("p", null, ios ? (kakao ? "② " : "① ") + "사파리 아래 공유 버튼(□↑) → '홈 화면에 추가'." : (kakao ? "② " : "① ") + "크롬 오른쪽 위 ⋮ → '홈 화면에 추가'(또는 '앱 설치')."));
+  root.appendChild(el("p", null, (kakao ? "③ " : "② ") + "홈 화면에 생긴 Deep Digger 아이콘으로 열기. (저장은 같은 주소라 그대로 이어져요)"));
+  const bs = el("div", "btns");
+  bs.appendChild(mkBtn("뒤로", () => back(), "back"));
   root.appendChild(bs);
   showOv(root);
 }
@@ -105,6 +138,7 @@ export function renderSettings(note) {
     S.showHelp = !S.showHelp; S.helpPinned = S.showHelp;
     renderSettings(S.showHelp ? "도움말을 계속 표시해요" : "도움말을 숨겼어요");
   }));
+  fsButton(bs, renderSettings);
   bs.appendChild(mkBtn("뒤로", () => renderMenu(), "back"));
   root.appendChild(bs);
   showOv(root);

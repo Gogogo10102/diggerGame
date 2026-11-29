@@ -4,6 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Deep Digger - Pixel UI</title>
+<!-- 홈 화면에 추가해 열면 주소창 없는 전체화면 앱처럼 실행(아이폰은 이 방법뿐, 안드로이드·PC 는 메뉴의 전체화면 버튼도 됨) -->
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#14151f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="Deep Digger">
 <!-- 도트 한글 글꼴(Neo둥근모 1.601 · 갈무리11 2.40, 둘 다 SIL OFL)은 public/assets/fonts 에 직접 넣어 두고
      render/util.ts 가 FontFace 로 불러옵니다 (CDN 이 막혀도 같은 글꼴, 버전 고정). -->
 
