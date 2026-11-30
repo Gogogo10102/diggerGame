@@ -3,7 +3,7 @@ import "../core/stats.ts";   // 실행 순서 보장: 바로 앞 모듈을 먼�
 import { P } from "../core/player.ts";
 import { S } from "../core/state.ts";
 import { SHOP_PER, cargoCount, cycleZoom, say } from "../core/stats.ts";
-import { HOT, SHOP_TABS, craftTabs, fixTab, shopTabs, stepTab } from "../data/consumables.ts";
+import { HOT, SHOP_TABS, craftTabs, fixTab, shopCat, shopTabs, stepTab } from "../data/consumables.ts";
 import { RECIPE_CATS } from "../data/recipes.ts";
 import { saveNow } from "../save/account.ts";
 import { BAR_KEYS, furnaceAct, openFurnace } from "./furnace.ts";
@@ -11,7 +11,8 @@ import { ORDER_N, SELL_CAT_START, SELL_KEYS, SELL_ORES, buyItem, craftItem, deli
 import { atGarage, atPad, toggleMech, useConsumable, useTele } from "./update.ts";
 import { openQuests } from "../ui/dom.ts";
 import { closeMenu, openInventory, openMenu, openTele } from "../ui/menu.ts";
-import { openStorage } from "../ui/inventory.ts";
+import { openStorage, storeAct, storeList } from "../ui/inventory.ts";
+import { renderMiners } from "../ui/inventory.ts";
 import { hideOv, openAccountScreen } from "../ui/overlay.ts";
 import { sfx } from "../core/sound.ts";
 import { mapKey, mapPointerDown, mapPointerMove, mapPointerUp, mapZoom, openMap } from "../render/minimap.ts";
@@ -28,8 +29,22 @@ addEventListener("keydown", (e) => {
   if (S.state === "map") { if (/^Arrow|Space/.test(e.code)) e.preventDefault(); mapKey(e); return; }   // 큰 지도
   if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) e.preventDefault();
   if (S.state === "title") { openAccountScreen(); return; }
-  if ((S.state === "shop" || S.state === "craft" || S.state === "furnace") && townKey(e)) return;
-  if ((S.state === "shop" || S.state === "craft" || S.state === "furnace") && /^Arrow|^Key[WASD]$|^Page/.test(e.code)) sfx("tick");   // 목록 고르는 소리
+  const inTown = S.state === "store" || S.state === "shop" || S.state === "craft" || S.state === "furnace";
+  if (inTown && townKey(e)) return;
+  if (inTown && /^Arrow|^Key[WASD]$|^Page/.test(e.code)) sfx("tick");   // 목록 고르는 소리
+  if (S.state === "store") {                            // 창고 창 조작: 방향키 고르기 · Enter 보관/꺼내기 · Space 팔기 · B 모두 보관 · F 창고 모두 팔기
+    if (e.code === "Escape" || e.code === "KeyE") { if (!e.repeat) closeShop(); return; }
+    const list = storeList(), sel = S.stoSel, k = sel ? list.findIndex((c) => c.side === sel.side && c.id === sel.id) : -1;
+    const pick = (c) => { if (c) { S.stoSel = { side: c.side, id: c.id }; S.stoFollow = true; } };
+    if (/^Arrow(Left|Up)$|^Key[WA]$/.test(e.code)) pick(list[k < 0 ? 0 : (k + list.length - 1) % list.length]);
+    else if (/^Arrow(Right|Down)$|^Key[SD]$/.test(e.code)) pick(list[k < 0 ? 0 : (k + 1) % list.length]);
+    else if (e.repeat) return;
+    else if (e.code === "Enter") storeAct(sel && sel.side === "stash" ? "take" : "keep");
+    else if (e.code === "Space") storeAct("sellall");
+    else if (e.code === "KeyB") storeAct("keepall");
+    else if (e.code === "KeyF") storeAct("sellstash");
+    return;
+  }
   if (S.state === "furnace") {                          // 용광로 창 조작: ↑↓ 고르기 · 1/5/Enter 넣기 · U 강화 · Backspace 비우기
     const len = BAR_KEYS.length;
     if (e.code === "Escape" || e.code === "KeyE") { if (!e.repeat) closeShop(); return; }
@@ -46,7 +61,7 @@ addEventListener("keydown", (e) => {
   }
   if (S.state === "shop") {                             // 상점 메뉴 조작
     S.shopTab = fixTab(S.shopTab, shopTabs());                       // 로봇 탭이 숨어 있으면 보이는 탭으로
-    const len = SHOP_TABS[S.shopTab].ids.length;
+    const len = shopCat(S.shopTab).ids.length;
     if (e.code === "Escape" || e.code === "KeyE") { if (!e.repeat) closeShop(); return; }
     if (e.repeat && (e.code === "Enter" || e.code === "Space")) return;
     if (e.code === "ArrowLeft" || e.code === "KeyA") { S.shopTab = stepTab(S.shopTab, shopTabs(), -1); S.shopSel = 0; }
@@ -55,7 +70,7 @@ addEventListener("keydown", (e) => {
     else if (e.code === "ArrowDown" || e.code === "KeyS") S.shopSel = (S.shopSel + 1) % len;
     else if (e.code === "PageDown") S.shopSel = Math.min(len - 1, (Math.floor(S.shopSel / (S.shopPer || SHOP_PER)) + 1) * (S.shopPer || SHOP_PER));
     else if (e.code === "PageUp") S.shopSel = Math.max(0, (Math.floor(S.shopSel / (S.shopPer || SHOP_PER)) - 1) * (S.shopPer || SHOP_PER));
-    else if (e.code === "Enter" || e.code === "Space") buyItem(SHOP_TABS[S.shopTab].ids[S.shopSel]);
+    else if (e.code === "Enter" || e.code === "Space") buyItem(shopCat(S.shopTab).ids[S.shopSel]);
     return;
   }
   if (S.state === "craft") {                            // 제작소 메뉴 조작
@@ -194,14 +209,28 @@ function stageDown(e) {
   if (e.pointerType === "touch" || e.pointerType === "pen") S.usedTouch = true;
   if (S.state === "title") { openAccountScreen(); return; }
   if (S.state === "account" || S.state === "menu") return;
-  const townU = S.state === "shop" || S.state === "craft" || S.state === "furnace" ? S.townU || 1 : 1;   // 마을 창은 UI 배율로 키워 그리므로 같은 배율로 나눠 맞춤
+  const townU = S.state === "store" || S.state === "shop" || S.state === "craft" || S.state === "furnace" ? S.townU || 1 : 1;   // 마을 창은 UI 배율로 키워 그리므로 같은 배율로 나눠 맞춤
   const x = e.clientX / townU, y = e.clientY / townU;
   const hit = (b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
   if (S.state === "map") { mapPointerDown(x, y, e.pointerId); return; }
-  if (S.state === "shop" || S.state === "craft" || S.state === "furnace") {   // 버튼 소리 (사기·팔기 등은 결과에 따라 따로 소리남)
+  if (S.state === "store" || S.state === "shop" || S.state === "craft" || S.state === "furnace") {   // 버튼 소리 (사기·팔기 등은 결과에 따라 따로 소리남)
     const b = shopBtn.find(hit);
     if (b) S.pressBtn = { x: b.x, y: b.y, t: performance.now() };     // 누른 버튼을 잠깐 눌린 모양으로 (uiBtn)
     if (b && !/^(buy|sell|sellall|craft|smelt|fup|fclear|order|oreroll)$/.test(b.act)) sfx(b.act === "sel" || b.act === "node" || b.act === "fsel" || b.act === "sellsel" ? "tick" : "click");
+  }
+  if (S.state === "store") {                           // 창고 창: 칸 고르기 · 보관/꺼내기/팔기 · 밀기
+    for (const b of shopBtn) {
+      if (!hit(b)) continue;
+      if (b.act === "town") switchTown(b.arg);
+      else if (b.act === "stocell") { const on = S.stoSel && S.stoSel.side === b.arg.side && S.stoSel.id === b.arg.id; S.stoSel = on ? null : { side: b.arg.side, id: b.arg.id }; }
+      else if (b.act === "stoact") storeAct(b.arg);
+      else if (b.act === "stoscr") { const sc = S.stoScroll, r = S.stoRects && S.stoRects[b.arg.side]; if (r) sc[b.arg.side] = Math.max(0, Math.min(r.max, sc[b.arg.side] + b.arg.d)); }
+      else if (b.act === "stominer") renderMiners();
+      else if (b.act === "close") closeShop();
+      return;
+    }
+    if (!hit(S.shopRect)) closeShop();
+    return;
   }
   if (S.state === "craft") {                           // 제작소 메뉴: 탭 처리
     for (const b of shopBtn) {
@@ -247,9 +276,9 @@ function stageDown(e) {
       if (b.act === "town") switchTown(b.arg);
       else if (b.act === "tab") { S.shopTab = b.arg; S.shopSel = 0; }
       else if (b.act === "sel") S.shopSel = b.i;              // 줄을 누르면 고르기, 아래 [구매] 버튼으로 사기
-      else if (b.act === "buy") { const k = SHOP_TABS[S.shopTab].ids.indexOf(b.arg); if (k >= 0) S.shopSel = k; buyItem(b.arg); }
+      else if (b.act === "buy") { const k = shopCat(S.shopTab).ids.indexOf(b.arg); if (k >= 0) S.shopSel = k; buyItem(b.arg); }
       else if (b.act === "page") {
-        const np = Math.max(0, Math.min(Math.ceil(SHOP_TABS[S.shopTab].ids.length / (S.shopPer || SHOP_PER)) - 1, Math.floor(S.shopSel / (S.shopPer || SHOP_PER)) + b.arg));
+        const np = Math.max(0, Math.min(Math.ceil(shopCat(S.shopTab).ids.length / (S.shopPer || SHOP_PER)) - 1, Math.floor(S.shopSel / (S.shopPer || SHOP_PER)) + b.arg));
         S.shopSel = np * (S.shopPer || SHOP_PER);
       }
       else if (b.act === "scroll") shopScrollBy(b.arg);
@@ -284,6 +313,15 @@ stage.addEventListener("pointerup", (e) => { if (shopDragEnd(e)) return; mapPoin
 stage.addEventListener("pointercancel", (e) => { if (S.shopDrag && S.shopDrag.id === e.pointerId) { S.shopDrag = null; shopScrollBy(0); } mapPointerUp(e.pointerId); endStick(e); });
 stage.addEventListener("wheel", (e) => {
   if (S.state === "map") { e.preventDefault(); mapZoom(e.deltaY < 0 ? 1 : -1); return; }
+  if (S.state === "store" && S.stoRects) {                              // 창고: 휠로 칸 줄 밀기 (포인터가 있는 쪽)
+    e.preventDefault();
+    const U = S.townU || 1, px = e.clientX / U, py = e.clientY / U;
+    for (const side of ["cargo", "stash"]) {
+      const r = S.stoRects[side];
+      if (r && px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h) S.stoScroll[side] = Math.max(0, Math.min(r.max, S.stoScroll[side] + Math.sign(e.deltaY)));
+    }
+    return;
+  }
   if (S.state === "shop" && S.shopStrip && S.shopStrip.max > 0) {      // 상점 카드: 휠(세로·가로 둘 다)로 한 장씩
     e.preventDefault();
     S.shopWheel = (S.shopWheel || 0) + (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY);
@@ -298,7 +336,7 @@ export const U_ = () => keys.ArrowUp || keys.KeyW || keys.Space || touch.u;
 export const D_ = () => keys.ArrowDown || keys.KeyS || touch.d;
 
 // 마을 창: 상점·제작소·용광로 + 판매(창고)를 위쪽 탭으로 오가며 사용. 어느 건물 앞에서 [E]로 열어도 됨
-export const TOWN = [["store", "창고", "crate"], ["shop", "상점", "chest"], ["craft", "제작", "drill"], ["furnace", "용광로", "furnace"], ["sell", "판매", "coin"]];   // 창고 = HTML 창 C (inventory.ts)
+export const TOWN = [["store", "창고", "crate"], ["shop", "상점", "chest"], ["craft", "제작", "drill"], ["furnace", "용광로", "furnace"], ["sell", "판매", "coin"]];   // 창고 = 캔버스 탭 (townUI.ts drawStorageModal)
 export function stashCargo() {
   let moved = 0;
   for (const id in P.cargo) { P.stash[id] = (P.stash[id] || 0) + P.cargo[id]; moved += P.cargo[id]; }
@@ -307,6 +345,7 @@ export function stashCargo() {
   return moved;
 }
 export function townActive() {
+  if (S.state === "store") return "store";
   if (S.state === "shop") return "shop";
   if (S.state === "craft") return S.craftTab === RECIPE_CATS.length ? "sell" : "craft";
   if (S.state === "furnace") return "furnace";
@@ -316,7 +355,7 @@ export function switchTown(k) {
   if (S.state === "menu") hideOv();
   S.stick = null; touch.l = touch.r = touch.u = touch.d = false;
   if (k === "shop") { S.state = "shop"; S.shopSel = 0; }
-  else if (k === "store") { openStorage(); return; }             // 화물 → 창고는 [보관] 을 눌러야 (자동 보관 없앰, 2026-11-28)
+  else if (k === "store") openStorage();                          // 화물 → 창고는 [보관] 을 눌러야 (자동 보관 없앰, 2026-11-28)
   else if (k === "craft") { S.state = "craft"; if (S.craftTab >= RECIPE_CATS.length) S.craftTab = 0; S.craftSel = 0; }
   else if (k === "sell") { S.state = "craft"; S.craftTab = RECIPE_CATS.length; }
   else if (k === "furnace") openFurnace();
@@ -324,7 +363,7 @@ export function switchTown(k) {
 export function townKey(e) {                                       // [ / ] 로 마을 창 탭 이동
   if (e.code !== "BracketLeft" && e.code !== "BracketRight") return false;
   if (e.repeat) return true;
-  const tabs = TOWN.filter((t) => t[0] !== "store");               // 창고(HTML 창)는 [ ] 로는 안 감 (탭 버튼으로)
+  const tabs = TOWN;
   const i = tabs.findIndex((t) => t[0] === townActive()), d = e.code === "BracketLeft" ? -1 : 1;
   switchTown(tabs[(i + d + tabs.length) % tabs.length][0]);
   return true;
