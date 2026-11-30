@@ -104,7 +104,7 @@ export function layerSub(ly) {
   const fresh = ORE_GEN.filter((g) => g.rs >= from && g.rs < to).map((g) => TILE[g.id].name);
   return from + "m 아래" + (fresh.length ? " · 새 광물: " + fresh.join(" · ") : "");
 }
-import { ORE_GEN, ensureAround, ensureRect, hardOf, seen, solid, tiles } from "../core/world.ts";
+import { ORE_GEN, ensureAround, ensureRect, hardOf, seen, setTile, solid, tiles } from "../core/world.ts";
 import { CONS, visR } from "../data/consumables.ts";
 import { CATS, ITEMS } from "../data/items.ts";
 import { buyItem } from "./town.ts";
@@ -307,7 +307,7 @@ export function explode(b) {
     if (c <= 0 || c >= W - 1 || r < SURF || r >= H - 2) continue;
     const id = tiles[r * W + c];
     if (id === 0 || id === 7 || id === 13) continue;        // 공기 / 암반 / 건물 기초는 그대로
-    tiles[r * W + c] = 0;
+    setTile(r * W + c, 0);
     seen[r * W + c] = 1;
     broke++;
     if (TILE[id].fragile) { shatterOre(id, c, r, true); chips(c, r, id, 5, 1.5, null, "boom"); continue; }   // 약한 광물은 폭발에도 부서짐
@@ -552,7 +552,7 @@ export function update(dt) {
         }
       }
       if (S.dig.t >= hardOf(id, S.dig.r) / drillMult()) {
-        tiles[tgt[1] * W + tgt[0]] = 0;
+        setTile(tgt[1] * W + tgt[0], 0);
         const shatter = P.mech && info.fragile;                    // 약한 광물(호박·오팔·고대 호박)은 로봇 톱니에 부서짐 → 사람 곡괭이로만
         if (!shatter) onMined(id);
         chips(tgt[0], tgt[1], id, 12, 1.4, digDir, "break");
@@ -716,7 +716,7 @@ export function useTele() {
   const to = P.tele[k === "a" ? "b" : "a"];
   if (!to) return say(k === "a" ? "땅속에 패드를 아직 안 깔았어요" : "지상에 패드를 아직 안 깔았어요");
   ensureRect(to.c - 4, to.r - 4, to.c + 4, to.r + 4);
-  for (const rr of [to.r, to.r - 1]) if (tiles[rr * W + to.c] !== 7 && tiles[rr * W + to.c] !== 0 && rr >= SURF) tiles[rr * W + to.c] = 0;   // 그새 흙이 덮였으면 치움
+  for (const rr of [to.r, to.r - 1]) if (tiles[rr * W + to.c] !== 7 && tiles[rr * W + to.c] !== 0 && rr >= SURF) setTile(rr * W + to.c, 0);   // 그새 흙이 덮였으면 치움
   for (let i = 0; i < 16; i++) floaters.push({ x: P.x + (Math.random() - 0.5) * 40, y: P.y - Math.random() * 40, text: "*", color: i % 2 ? "#b8a8ff" : "#9fd8ff", life: 0.5 + Math.random() * 0.5 });
   P.x = (to.c + 0.5) * T; P.y = (to.r + 1) * T - HH - 1;
   P.vx = P.vy = 0; P.climbing = false; S.rocketOn = false; S.dig = null; S.lastRevealKey = ""; S.graceT = 1; S.fallTop = null;

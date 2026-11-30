@@ -6,7 +6,7 @@ import { H, ORE_COL, SURF, T, W } from "../core/config.ts";
 import { P } from "../core/player.ts";
 import { S } from "../core/state.ts";
 import { floaters, say, spawn } from "../core/stats.ts";
-import { ORE_GEN, ensureRect, natAir, oreProb, regenT, rub, rubSet, seen, setRub, tiles, warn } from "../core/world.ts";
+import { ORE_GEN, ensureRect, natAir, oreProb, regenT, rub, rubSet, seen, setRub, setTile, tiles, warn } from "../core/world.ts";
 import { CONS } from "../data/consumables.ts";
 import { saveNow } from "../save/account.ts";
 import { addXP } from "../data/progress.ts";
@@ -45,7 +45,7 @@ export function regenTile(i) {
   if (tiles[i] !== 1 || Math.random() >= REGEN_ORE_CHANCE) return;
   const r = (i / W) | 0, c = i % W, id = rollOre(r - SURF);
   if (!id) return;
-  tiles[i] = id;
+  setTile(i, id);
   if (Math.abs(r - Math.floor(P.y / T)) < 14 && Math.abs(c - Math.floor(P.x / T)) < 20) {     // 근처면 반짝임
     for (let k = 0; k < 6; k++) spawn((c + Math.random()) * T, (r + Math.random()) * T, (Math.random() - 0.5) * 40, -30 - Math.random() * 40, 0.7, ORE_COL[id][0], 4, 0);
   }
@@ -62,7 +62,7 @@ export function placeSupport(id) {
   const cur = tiles[i];
   if (isSup(cur)) {
     const back = cur === 14 ? "sup_w" : "sup_s";
-    tiles[i] = 0;
+    setTile(i, 0);
     P.inv[back] = Math.min(99, (P.inv[back] || 0) + 1);
     S.scanT = 0.5;
     say(CONS[back].name + " 회수");
@@ -71,7 +71,7 @@ export function placeSupport(id) {
   if (cur !== 0) return say("여기에는 설치할 수 없어요");
   if (!((P.inv[id] || 0) > 0)) return say(c.name + "이(가) 없어요! 아이템 상점에서 구매하세요");
   P.inv[id]--;
-  tiles[i] = c.steel ? 15 : 14;
+  setTile(i, c.steel ? 15 : 14);
   warn[i] = 0;
   say(c.name + " 설치! (남은 " + P.inv[id] + "개)");
   for (let k = 0; k < 8; k++) spawn((col + Math.random()) * T, (row + Math.random()) * T, (Math.random() - 0.5) * 60, -20 - Math.random() * 40, 0.4, "#c08a5c", 3, 200);

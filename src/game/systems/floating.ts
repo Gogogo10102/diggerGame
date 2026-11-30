@@ -5,7 +5,7 @@ import { H, HH, HW, PX, SURF, T, W } from "../core/config.ts";
 import { P } from "../core/player.ts";
 import { S } from "../core/state.ts";
 import { floaters, maxFuel, spawn } from "../core/stats.ts";
-import { dugAir, ensureRect, isGen, regenT, rub, seen, setRub, tiles, warn } from "../core/world.ts";
+import { dugAir, ensureRect, isGen, regenT, rub, seen, setRub, setTile, tiles, warn } from "../core/world.ts";
 import { saveNow } from "../save/account.ts";
 import { REGEN_MAX, REGEN_MIN } from "./cave.ts";
 import { spawnDust } from "./collapseFx.ts";
@@ -74,7 +74,7 @@ export function scanFloating(dt) {
 }
 export function makeChunk(comp) {
   const cells = comp.map((i) => ({ c: i % W, r: (i / W) | 0, id: tiles[i], rub: rub[i] }));
-  for (const i of comp) { tiles[i] = 0; setRub(i, 0); floatT[i] = 0; warn[i] = 0; }
+  for (const i of comp) { setTile(i, 0); setRub(i, 0); floatT[i] = 0; warn[i] = 0; }
   chunks.push({ cells, off: 0, frac: 0, vy: 0, hit: false });
   const cx = cells[0].c * T, cy = cells[0].r * T;
   for (let k = 0; k < 6; k++) spawn(cx + Math.random() * T, cy + Math.random() * T, (Math.random() - 0.5) * 60, 10, 0.5, "#a8826e", 4, 600);
@@ -96,7 +96,7 @@ export function landChunk(ch, off) {
     const r = k.r + off, i = r * W + k.c;
     for (let n = 0; n < 3; n++) spawn((k.c + Math.random()) * T, (r + 1) * T - 2, (Math.random() - 0.5) * 70, -20 - Math.random() * 40, 0.4, "#8d6a4a", 3, 500);
     if (P.dead <= 0 && k.c >= pc0 && k.c <= pc1 && r >= pr0 && r <= pr1) continue;   // 플레이어 칸은 비워 둠
-    tiles[i] = k.id; setRub(i, k.rub); seen[i] = 1;
+    setTile(i, k.id); setRub(i, k.rub); seen[i] = 1;
     if (k.rub) regenT[i] = REGEN_MIN + Math.random() * (REGEN_MAX - REGEN_MIN);
   }
   spawnDust((ch.cells[0].c + 0.5) * T, (ch.cells[0].r + off + 1) * T - 2, Math.min(8, 2 + (ch.cells.length >> 1)), Math.min(T * 4, ch.cells.length * 6));
