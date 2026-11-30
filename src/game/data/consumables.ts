@@ -78,6 +78,28 @@ export const SHOP_TABS = [
   const cs = keys.map((k) => CATS.find((c) => c.icon === k));
   return { name, icon, cats: cs, ids: cs.flatMap((c) => c.ids), cons: !!cs[0].cons, slot: cs.length === 1 ? cs[0].slot : null, robot: keys.some((k) => ROBOT_CATS[k]) };
 });
+// 기타 탭은 줄(골드·행운·연비·산소통·조명)마다 '지금 단계' 하나만 보여 줌 (2026-11-30, 24장 → 5장)
+//   레벨 장비 줄: 다음 장비를 아직 안 샀으면 지금 장비(Lv.100 이면 [강화]로 다음 장비를 삼) · 장비 칸 줄(산소통·조명): 아직 안 산 첫 단계(다 샀으면 마지막)
+//   다른 탭은 그대로 전부. 가진 낮은 단계 장비는 인벤토리 장비 칸에서 바꿔 낌
+export function shopIds(i) {
+  const t = SHOP_TABS[i];
+  if (t.icon !== "special") return t.ids;
+  const out = [];
+  for (const c of t.cats) {
+    const chains = [];
+    for (const id of c.ids) {
+      const ch = chains.find((a) => a[a.length - 1] === ITEMS[id].req);
+      if (ch) ch.push(id); else chains.push([id]);
+    }
+    for (const ch of chains) {
+      const lvLine = !!ITEMS[ch[0]].lv;
+      let k = lvLine ? ch.findIndex((id, j) => !P.items[ch[j + 1]]) : ch.findIndex((id) => !P.items[id]);
+      out.push(ch[k < 0 ? ch.length - 1 : k]);
+    }
+  }
+  return out;
+}
+export const shopCat = (i) => ({ ...SHOP_TABS[i], ids: shopIds(i) });
 // 보이는 탭 번호 (로봇 부품 탭은 로봇을 산 뒤에만). S.shopTab·S.craftTab 은 전체 목록의 번호 그대로 씀
 export const shopTabs = () => SHOP_TABS.map((t, i) => i).filter((i) => !SHOP_TABS[i].robot || !!P.items.robot);
 export const craftTabs = () => [...RECIPE_CATS.map((c, i) => i).filter((i) => !RECIPE_CATS[i].robot || !!P.items.robot), RECIPE_CATS.length];   // 맨 끝 = 판매
