@@ -1110,11 +1110,11 @@ export function drawHUD(vw, vh, depth) {
   let helpStr = S.usedTouch
     ? "드래그로 조작 · 아래 슬롯: 소모품 · 오른쪽 위: 가방/업적/메뉴"
     : P.mech ? "←→ 이동 · ↑ 추진 · ↓ 파기 · 1-8 소모품 · E 차고 · I 가방 · Q 업적 · M 지도 · H 도움말"
-    : "←→ 이동 · ↑ 점프/로켓 · ↓ 곡괭이 · 7 귀환서 · 8 산소 캔 · 1-6 소모품 · I 가방 · Q 업적 · M 지도 · H 도움말";
+    : "←→ 이동 · ↑ 로켓 · ↓ 곡괭이 · 7 귀환서 · 8 산소 캔 · 1-6 소모품 · I 가방 · Q 업적 · M 지도 · H 도움말";
   setFont(12);
   let helpW = Math.ceil(ctx.measureText(helpStr).width) + 32;
   if (helpW + (S.usedTouch ? 28 : 0) > vw - 24) {                 // 좁은 화면: 짧은 문구로 (예전엔 화면 밖으로 잘렸음)
-    helpStr = S.usedTouch ? "드래그 조작 · 아래 슬롯: 소모품" : P.mech ? "←→ 이동 · ↑ 추진 · ↓ 파기 · H 도움말" : "←→ · ↑ 점프/로켓 · ↓ 곡괭이 · H";
+    helpStr = S.usedTouch ? "드래그 조작 · 아래 슬롯: 소모품" : P.mech ? "←→ 이동 · ↑ 추진 · ↓ 파기 · H 도움말" : "←→ · ↑ 로켓 · ↓ 곡괭이 · H";
     helpW = Math.min(vw - 24 - (S.usedTouch ? 28 : 0), Math.ceil(ctx.measureText(helpStr).width) + 32);
   }
   const HL = hotLayout(vw, vh), barTop = S.state === "play" ? HL.top : vh - 10;
@@ -1344,7 +1344,7 @@ export function drawTitle(vw, vh) {
   const ids = TITLE_ORES, gap = vw < 420 ? 36 : 44, rowW = ids.length * gap;
   const oy = vh - 92;
   ids.forEach((id, i) => blit(oreIcon[id], Math.floor((vw - rowW) / 2 + i * gap + (gap - 32) / 2), oy + Math.round(Math.sin(now * 2 + i * 0.7) * 2) * 2, 32, 32));
-  const help = S.usedTouch ? "화면 어디서나 드래그해서 조작" : "←→ 이동 · ↑ 점프/로켓 · ↓ 곡괭이 · E 건물 · I 가방 · M 지도";
+  const help = S.usedTouch ? "화면 어디서나 드래그해서 조작" : "←→ 이동 · ↑ 로켓 · ↓ 곡괭이 · E 건물 · I 가방 · M 지도";
   txt(help, vw / 2, vh - 40, "#9aa3c8", 12, "center");
 }
 

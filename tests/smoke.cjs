@@ -1243,7 +1243,7 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
 
   t60.ev("P.y = (SURF - 1) * T"); t60.run(1);
 
-  console.log("[40] 사람 광부 · 곡괭이 · 점프 · 사다리 · 백팩 로켓 · 차고");
+  console.log("[40] 사람 광부 · 곡괭이 · 백팩 로켓 · 사다리 · 백팩 로켓 · 차고");
   const t70 = boot(path, { w: 1000, h: 640 }); t70.run(5); await login(t70, "Human"); t70.run(10);
   const human = () => t70.ev("P.items = {}; P.mech = false; P.climbing = false; S.rocketOn = false; recalcStats()");
   human();
@@ -1255,11 +1255,14 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   const y0 = t70.ev("P.y"); let ymin = y0;
   t70.ev("keys.ArrowUp = true");
   for (let i = 0; i < 90; i++) { t70.run(1); ymin = Math.min(ymin, t70.ev("P.y")); }
-  const f0 = t70.ev("P.fuel");
-  t70.run(60);
-  ok(y0 - ymin > 64 && y0 - ymin < 128, "↑ 는 점프: 1~2칸 높이 (" + Math.round(y0 - ymin) + "px)");
-  ok(t70.ev("P.grounded") && Math.abs(t70.ev("P.y") - y0) < 2 && t70.ev("P.fuel") === f0, "계속 눌러도 날지 않고 다시 착지 · 연료 그대로");
+  ok(ymin > y0 - 2 && t70.ev("P.grounded") && t70.ev("P.fuel") === t70.ev("maxFuel()"), "점프 없음: 로켓이 없으면 ↑ 를 눌러도 안 뜸(연료 그대로)");
   t70.ev("keys.ArrowUp = false"); t70.run(2);
+  t70.ev("P.items.rocket0 = true; recalcStats()"); hroom(); t70.run(3);
+  const yr0 = t70.ev("P.y"), frk0 = t70.ev("P.fuel"); t70.ev("keys.ArrowUp = true"); t70.run(30);
+  ok(!t70.ev("P.grounded") && yr0 - t70.ev("P.y") > 8 && t70.ev("P.fuel") < frk0, "로켓이 있으면 땅에서 ↑ 를 누르는 즉시 뜸 · 연료 씀");
+  t70.ev("keys.ArrowUp = false"); t70.run(120);
+  ok(t70.ev("P.grounded") && !t70.ev("S.rocketOn"), "↑ 를 떼면 내려와 착지");
+  t70.ev("P.items = {}; recalcStats()");
   // 곡괭이: 연료가 없어도 캠, 단계가 오르면 빨라짐
   const pick0 = t70.ev("STAT.pick");
   t70.ev("P.money = 100000; buyItem('pick_iron')");
