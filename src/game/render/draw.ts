@@ -838,12 +838,18 @@ export function townScale(SW, SH) {
 // 소모품 단축 슬롯 (1~8 키 / 터치로 탭)
 // ---- 아래 가운데 막대 (마인크래프트처럼, 2026-11-28): 위 줄 = 화물 칸(광물이 칸마다 쌓임, 캐면 칸이 통 튀고 +n) · 아래 줄 = 단축 칸 9개(소모품, 1~9 키) ----
 //  hotLayout 은 그리기 전에도 쓰여서(도움말·안내 버튼 자리) 따로 계산
+// 아래 칸 크기 (설정, S.hotSize: 0 작게 · 1 보통(화면 폭에 맞춤) · 2 크게). 그림은 정수 배율만: 크게 = 2배(64), 폭이 모자라면 보통으로
+export const HOT_SIZE_NAME = ["작게", "보통", "크게"];
 export function hotLayout(vw, vh) {
-  const sz = vw < 420 ? 36 : vw < 560 ? 40 : 48, gap = vw < 560 ? 2 : 4, n = HOT.length, tw = n * sz + (n - 1) * gap;
-  const x0 = Math.floor((vw - tw) / 2), y0 = vh - 10 - sz;
-  const cs = sz - 8, cg = gap, per = Math.max(4, Math.floor((tw + cg) / (cs + cg)));    // 화물 칸: 단축 칸보다 조금 작게, 같은 폭에 한 줄
+  const auto = vw < 420 ? 36 : vw < 560 ? 40 : 48, gap = vw < 560 ? 2 : 4, n = HOT.length;
+  const lv0 = S.hotSize === 0 || S.hotSize === 2 ? S.hotSize : 1;
+  const lv = lv0 === 2 && n * 72 + (n - 1) * gap > vw - 8 ? 1 : lv0;
+  const sz = lv === 0 ? 32 : lv === 2 ? 72 : auto, isz = lv === 0 ? 24 : lv === 2 ? 64 : 32;
+  const cs = lv === 0 ? 28 : lv === 2 ? 72 : sz - 8, ci = lv === 0 ? 20 : lv === 2 ? 64 : Math.min(32, cs - 8);   // 화물 칸: 보통은 단축 칸보다 조금 작게
+  const tw = n * sz + (n - 1) * gap, x0 = Math.floor((vw - tw) / 2), y0 = vh - 10 - sz;
+  const cg = gap, per = Math.max(4, Math.floor((tw + cg) / (cs + cg)));                  // 같은 폭에 한 줄
   const cy = y0 - 6 - cs;
-  return { sz, gap, n, tw, x0, y0, cs, cg, per, cy, top: cy - 16 };
+  return { sz, isz, ci, gap, n, tw, x0, y0, cs, cg, per, cy, top: cy - 6 };
 }
 // 화물을 칸으로 나눔: 값 싼 것부터, 한 칸에 최대 cargoStack() 개 (마인크래프트처럼 넘치면 다음 칸)
 export function cargoCells() {
@@ -854,14 +860,12 @@ export function cargoCells() {
 export function drawHotbar(vw, vh) {
   S.hotBtns = []; S.hotLeft = 1e9;
   if (S.state !== "play") return;
-  const L = hotLayout(vw, vh), isz = 32;
+  const L = hotLayout(vw, vh), isz = L.isz;
   S.hotLeft = L.x0; S.hotTop = L.top;
   // 화물 칸 줄
   const cells = cargoCells(), slots = cargoSlots(), show = Math.min(slots, L.per), more = slots > L.per;
   const rowW = show * L.cs + (show - 1) * L.cg, rx = Math.floor((vw - rowW) / 2);
   const pop = S.cargoPop && S.cargoPop.t > 0 ? S.cargoPop : null, gain = S.cargoGain && S.cargoGain.t > 0 ? S.cargoGain : null;
-  setFont(12);
-  txt("화물 " + cargoUsed() + "/" + slots + "칸", rx, L.cy - 15, cargoFull() ? SY.red : SY.dim, 12, "left", SY.ink);
   for (let i = 0; i < show; i++) {
     const x = rx + i * (L.cs + L.cg), last = more && i === show - 1;
     const c = last ? null : cells[i];
@@ -871,8 +875,8 @@ export function drawHotbar(vw, vh) {
     ctx.fillStyle = c ? SY.body : SY.well; ctx.fillRect(x + 2, y + 2, L.cs - 4, L.cs - 4);
     ctx.fillStyle = c ? SY.hi : SY.wellDk; ctx.fillRect(x + 2, y + 2, L.cs - 4, 2);
     if (c) {
-      const is = Math.min(isz, L.cs - 8);
-      blit(oreIcon[c.id], x + ((L.cs - is) >> 1), y + 3, is, is);
+      const is = L.ci;
+      blit(oreIcon[c.id], x + ((L.cs - is) >> 1), y + (L.cs - is >> 1) - (L.cs - is > 8 ? 1 : 0), is, is);
       txt(cnum(c.n), x + L.cs - 3, y + L.cs - 14, c.n >= cargoStack() ? SY.y : "#fff", 12, "right", SY.ink);
     } else if (last) {
       const rest = cells.length - (show - 1);
@@ -896,7 +900,7 @@ export function drawHotbar(vw, vh) {
     ctx.fillStyle = cnt > 0 ? SY.body : SY.well; ctx.fillRect(x + 2, y0 + 2, sz - 4, sz - 4);
     ctx.fillStyle = cnt > 0 ? SY.hi : SY.wellDk; ctx.fillRect(x + 2, y0 + 2, sz - 4, 2);
     ctx.globalAlpha = cnt > 0 ? 1 : 0.35;
-    blit(ICON[id], x + ((sz - isz) >> 1), y0 + (sz === 48 ? 4 : 2), isz, isz);
+    blit(ICON[id], x + ((sz - isz) >> 1), y0 + (sz === 48 && isz === 32 ? 4 : isz === 32 ? 2 : (sz - isz) >> 1), isz, isz);
     ctx.globalAlpha = 1;
     txt(String(i + 1), x + 5, y0 + 3, SY.dim, 12);
     txt("x" + cnt, x + sz - 4, y0 + sz - 15, cnt > 0 ? "#fff" : SY.mute, 12, "right");
@@ -951,7 +955,8 @@ function drawOreBar(x, y, maxW, center) {
   return y + ph;
 }
 
-const HUD_DY = 32;                                                  // 왼쪽 위 상태 카드: 맨 위에 체력 줄이 생겨서 아래 줄들을 이만큼 내림
+const HUD_DY = 32;                                                  // 왼쪽 위 상태 카드: 맨 위에 체력 줄이 생겨서 아래 줄들을 이만큼 내림 (화물 칸 막대는 2026-11-30 없앰 → 아래 줄은 CARGO_DY 만큼 올림)
+const CARGO_DY = 32;
 // 큰 수는 "12.3만" 처럼 줄여서
 function hudMoney(n) { return n >= 100000 ? +(n / 10000).toFixed(n >= 1000000 ? 0 : 1) + "만원" : won(n); }
 // 칸 막대 + 왼쪽에 겹쳐 그린 아이콘 (번개 막대 모양)
@@ -980,26 +985,25 @@ export function drawHUD(vw, vh, depth) {
   const fSeg = Math.ceil(fr * 12 - 1e-9);
   {                                                            // 상태 카드: 연료·화물·레벨 묶음 뒤에 숯색 판 (밝은 하늘·흙 위에서도 글자가 또렷하게)
     setFont(12);
-    const fl = Math.ceil(P.fuel) + "/" + Math.round(maxFuel()), cl = cargoUsed() + "/" + cargoSlots() + "칸", hl = Math.ceil(P.hp) + "/" + Math.round(maxHp());
+    const fl = Math.ceil(P.fuel) + "/" + Math.round(maxFuel()), hl = Math.ceil(P.hp) + "/" + Math.round(maxHp());
     const tl = fitText(titleName() || "칭호 없음", Math.max(40, (wide ? 300 : vw - 230) - 6), 12);
-    const w1 = 10 + 22 + 122 + 6 + Math.max(ctx.measureText(fl).width, ctx.measureText(cl).width, ctx.measureText(hl).width);
+    const w1 = 10 + 22 + 122 + 6 + Math.max(ctx.measureText(fl).width, ctx.measureText(hl).width);
     const w2 = 66 + 82 + 8 + ctx.measureText(tl).width;
-    plate(2, 2, Math.ceil(Math.max(w1, w2)) + 10, 100 + HUD_DY);
+    plate(2, 2, Math.ceil(Math.max(w1, w2)) + 10, 100 + HUD_DY - CARGO_DY);
   }
   {                                                            // 체력 (2026-11-28): 맨 위 줄. 1/4 아래면 깜빡
     const hr = Math.max(0, P.hp / maxHp()), hlow = hr < 0.25, hSeg = Math.ceil(hr * 12 - 1e-9);
     hudBar(10, 12, ICON.o2, 12, hlow && blink ? Math.max(0, hSeg - 1) : hSeg, "hp", Math.ceil(P.hp) + "/" + Math.round(maxHp()), hlow ? SY.red : "#fff");
   }
   hudBar(10, 12 + HUD_DY, ICON.fuel, 12, low && blink ? Math.max(0, fSeg - 1) : fSeg, low ? "low" : "fuel", Math.ceil(P.fuel) + "/" + Math.round(maxFuel()), low ? SY.red : "#fff");
-  const cc = cargoUsed(), cap = cargoSlots(), full = cargoFull();      // 화물 = 쓴 칸 / 전체 칸
-  hudBar(10, 44 + HUD_DY, ICON.crate, 12, Math.min(12, Math.ceil(cc / cap * 12 - 1e-9)), full && blink ? "low" : "cargo", cc + "/" + cap + "칸", full ? SY.red : "#fff");
+  // (화물 양은 아래 가운데 화물 칸 줄과 인벤토리에서 보므로 막대는 없앰)
   // 레벨 + 경험치 + 칭호
   const Lx = levelOf(S.acct ? S.acct.xp : 0);
-  plate(10, 74 + HUD_DY, 50, 24);
-  txt("Lv." + Lx.lv, 35, 80 + HUD_DY, SY.gold, 12, "center", SY.ink);
+  plate(10, 74 + HUD_DY - CARGO_DY, 50, 24);
+  txt("Lv." + Lx.lv, 35, 80 + HUD_DY - CARGO_DY, SY.gold, 12, "center", SY.ink);
   const xpN = 10, xpF = Lx.lv >= MAX_LV ? xpN : Math.floor(xpN * Lx.cur / Lx.need);
-  segBar(66, 78 + HUD_DY, xpN, xpF, "xp", 8, 14);
-  txt(fitText(titleName() || "칭호 없음", Math.max(40, (wide ? 300 : vw - 230) - 6), 12), 66 + xpN * 8 + 8, 79 + HUD_DY, titleName() ? SY.gold : SY.mute, 12, "left", SY.ink);
+  segBar(66, 78 + HUD_DY - CARGO_DY, xpN, xpF, "xp", 8, 14);
+  txt(fitText(titleName() || "칭호 없음", Math.max(40, (wide ? 300 : vw - 230) - 6), 12), 66 + xpN * 8 + 8, 79 + HUD_DY - CARGO_DY, titleName() ? SY.gold : SY.mute, 12, "left", SY.ink);
   // 돈 · 깊이: 넓은 화면은 위 가운데(깊이) · 오른쪽 위(돈), 좁은 화면은 왼쪽 줄 아래에
   // 돈은 바로 바뀌지 않고 0.4초쯤 걸쳐 굴러 올라감(팔거나 보물을 열 때 손맛). 늘어나는 동안 초록 + 동전이 통통
   if (S.moneyShown === undefined || !Number.isFinite(S.moneyShown) || S.state !== "play" && S.state !== "store" && S.state !== "shop" && S.state !== "craft" && S.state !== "furnace") S.moneyShown = P.money;
@@ -1021,10 +1025,10 @@ export function drawHUD(vw, vh, depth) {
     plate(mx0, by0, mw, bs); blit(ICON.coin, mx0 + 8, by0 + 6 + coinBob, 32, 32);
     txt(mTxt, mx0 + mw - 10, by0 + 14, mCol, 16, "right");
   } else {
-    blit(ICON.coin, 10, 102 + HUD_DY + coinBob, 24, 24); txt(mTxt, 38, 106 + HUD_DY, mCol, 16, "left", SY.ink);
+    blit(ICON.coin, 10, 102 + HUD_DY - CARGO_DY + coinBob, 24, 24); txt(mTxt, 38, 106 + HUD_DY - CARGO_DY, mCol, 16, "left", SY.ink);
     setFont(16); const mw = Math.ceil(ctx.measureText(mTxt).width);
-    blit(ICON.depth, 38 + mw + 14, 106 + HUD_DY, 16, 16); txt(dTxt, 38 + mw + 34, 106 + HUD_DY, "#9fd8ff", 16, "left", SY.ink);
-    S.hudBottom = 126 + HUD_DY;                                     // 좁은 화면: 돈·깊이 줄 아래 (가진 광물은 아래 가운데 화물 칸 줄)
+    blit(ICON.depth, 38 + mw + 14, 106 + HUD_DY - CARGO_DY, 16, 16); txt(dTxt, 38 + mw + 34, 106 + HUD_DY - CARGO_DY, "#9fd8ff", 16, "left", SY.ink);
+    S.hudBottom = 126 + HUD_DY - CARGO_DY;                                     // 좁은 화면: 돈·깊이 줄 아래 (가진 광물은 아래 가운데 화물 칸 줄)
     S.bannerY = Math.max(S.hudBottom + 12, vh - 270);              // 좁은 화면: 캐릭터(화면 가운데) 아래 빈 곳, 도움말·슬롯 위
   }
 
@@ -1258,7 +1262,7 @@ function drawTutorial(vw, wide) {
   if (k >= n && !flashing) return;
   const step = TUT_STEPS[flashing ? S.tutDone : k];
   if (!step) return;
-  const x = 10, y = wide ? 104 + HUD_DY : (S.hudBottom || 140) + 8;
+  const x = 10, y = wide ? 104 + HUD_DY - CARGO_DY : (S.hudBottom || 140) + 8;
   const w = wide ? 320 : Math.max(150, Math.min(320, (S.miniBtn ? S.miniBtn.x : vw - 60) - 18 - x));
   const lines = flashing ? ["잘했어요!"] : wrapText(S.usedTouch ? step.touch : step.key, w - 24, 12);
   const h = 30 + lines.length * 16 + 8;
