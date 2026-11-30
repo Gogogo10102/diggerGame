@@ -18,7 +18,7 @@ import { drawDrops } from "../systems/drops.ts";
 import { chunks, floatT, solidTile } from "../systems/floating.ts";
 import { BARS, furnaceImg, matHave, matIcon, matName } from "../systems/furnace.ts";
 import { STICK_R, U_, shopBtn, touch } from "../systems/input.ts";
-import { drawCraftModal, drawFurnaceModal, drawShopModal, fitText } from "./townUI.ts";
+import { drawCraftModal, drawFurnaceModal, drawShopModal, drawStorageModal, fitText } from "./townUI.ts";
 import { GARAGE, MOVE, PICK_SWING, TUT_STEPS, atGarage, atPad, garageLv, gasR, gases, onLadder } from "../systems/update.ts";
 import { drawMapModal, drawMinimap } from "./minimap.ts";
 import { SELL_KEYS, stashValue, unitPrice } from "../systems/town.ts";
@@ -797,7 +797,7 @@ export function draw() {
   if (S.state !== "title") drawHUD(SW, SH, depth);       // 타이틀 화면에선 HUD 를 숨겨 로고가 돋보이게
   drawStick();
   // 마을 창(상점·제작·용광로·판매): 큰 화면은 UI 배율(townScale)로 키워 그림 + 열 때 톡 떠오르고 닫을 때 살짝 가라앉으며 사라짐
-  const townOpen = S.state === "shop" || S.state === "craft" || S.state === "furnace", now = performance.now();
+  const townOpen = S.state === "store" || S.state === "shop" || S.state === "craft" || S.state === "furnace", now = performance.now();
   if (townOpen) {
     if (!S.townOpenT) S.townOpenT = now;
     S.townLast = S.state; S.townCloseT = 0;
@@ -815,6 +815,7 @@ export function draw() {
     ctx.setTransform(U * s, 0, 0, U * s, SW / 2 * (1 - s), SH / 2 * (1 - s) + oy);
     const keep = S.state;
     if (closing) S.state = S.townCloseState;                       // 닫히는 동안 마지막 창 모습 그대로 (탭 표시 등)
+    if (S.state === "store") drawStorageModal(SW / U, SH / U);
     if (S.state === "shop") drawShopModal(SW / U, SH / U);
     if (S.state === "craft") drawCraftModal(SW / U, SH / U);
     if (S.state === "furnace") drawFurnaceModal(SW / U, SH / U);
@@ -1001,7 +1002,7 @@ export function drawHUD(vw, vh, depth) {
   txt(fitText(titleName() || "칭호 없음", Math.max(40, (wide ? 300 : vw - 230) - 6), 12), 66 + xpN * 8 + 8, 79 + HUD_DY, titleName() ? SY.gold : SY.mute, 12, "left", SY.ink);
   // 돈 · 깊이: 넓은 화면은 위 가운데(깊이) · 오른쪽 위(돈), 좁은 화면은 왼쪽 줄 아래에
   // 돈은 바로 바뀌지 않고 0.4초쯤 걸쳐 굴러 올라감(팔거나 보물을 열 때 손맛). 늘어나는 동안 초록 + 동전이 통통
-  if (S.moneyShown === undefined || !Number.isFinite(S.moneyShown) || S.state !== "play" && S.state !== "shop" && S.state !== "craft" && S.state !== "furnace") S.moneyShown = P.money;
+  if (S.moneyShown === undefined || !Number.isFinite(S.moneyShown) || S.state !== "play" && S.state !== "store" && S.state !== "shop" && S.state !== "craft" && S.state !== "furnace") S.moneyShown = P.money;
   const mDiff = P.money - S.moneyShown;
   if (mDiff > 0) S.moneyUpT = performance.now();
   S.moneyShown = Math.abs(mDiff) < 1 ? P.money : S.moneyShown + Math.sign(mDiff) * Math.max(1, Math.abs(mDiff) * 0.12);
