@@ -1,4 +1,4 @@
-import "./menu.ts";   // 실행 순서 보장: 바로 앞 모듈을 먼저 실행 (docs/decisions.md 참고)
+import "./multi.ts";   // 실행 순서 보장: 바로 앞 모듈을 먼저 실행 (docs/decisions.md 참고)
 import { S } from "../core/state.ts";
 import { MOVE, MOVE_DEF } from "../systems/update.ts";
 

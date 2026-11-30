@@ -1854,5 +1854,66 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   t102.ev("P.mech = false"); t102.run(1); t102.ev("S.myName = '채굴러'"); t102.run(2); ok(t102.canvasTexts().includes("채굴러"), "사람일 때도 내 머리 위에 이름표");
   t102.ev("S.myName = ''; S.myCol = 0");
 
+  console.log("[55] 멀티 접속 (가짜 소켓): 방 만들기 · 들어가기 · 서로 보기 · 상태 보내기 · 끊김");
+  const t103 = boot(path, { w: 1280, h: 760 }); t103.run(5); await login(t103, "Net"); t103.run(5);
+  t103.ev("P.mech = false"); t103.run(1);
+  ok(t103.ev("MP.status") === "off" && t103.sockets.length === 0, "처음엔 접속 안 함 (혼자 할 땐 아무 일도 없음)");
+  // 메뉴에 [친구와 같이 하기] → 접속 창
+  t103.key("Escape"); await t103.tick();
+  ok(t103.ev("S.state") === "menu" && t103.btn("친구와 같이 하기"), "메뉴에 [친구와 같이 하기]");
+  await t103.click("친구와 같이 하기");
+  ok(t103.texts().includes("친구와 같이 하기") && t103.btn("방 만들기 (방장)") && t103.btn("코드로 들어가기"), "접속 창: 방 만들기 · 코드로 들어가기");
+  // 주소가 이상하면 접속 시도 안 함
+  t103.ev("mpConnect('http://x', '', true, '철수')"); ok(t103.sockets.length === 0 && t103.ev("MP.err").includes("wss://"), "주소가 wss:// · ws:// 가 아니면 거절");
+  // 방 만들기
+  t103.ev("mpConnect('wss://example.trycloudflare.com', '', true, '  철수 ')");
+  const s1 = t103.sockets[0];
+  ok(s1 && s1.url === "wss://example.trycloudflare.com" && t103.ev("MP.status") === "connecting", "접속하는 중");
+  s1._open();
+  ok(s1.sent[0].t === "join" && s1.sent[0].create === true && s1.sent[0].name === "철수", "열리면 방 만들기 요청을 보냄 (이름 정리)");
+  s1._msg({ t: "welcome", id: "p1", col: 1, host: true, room: "AB2C", players: [] });
+  ok(t103.ev("MP.status") === "on" && t103.ev("MP.room") === "AB2C" && t103.ev("MP.host") && t103.ev("S.myName") === "철수" && t103.ev("S.myCol") === 1, "방이 열림: 내 이름·헬멧 색(1) 설정");
+  t103.ev("MP.url = 'wss://example.trycloudflare.com'");
+  ok(t103.ev("mpInviteUrl()").endsWith("?room=AB2C&srv=wss%3A%2F%2Fexample.trycloudflare.com"), "초대 링크에 방 코드와 서버 주소");
+  // 상태 보내기: 15Hz, 형식
+  s1.sent.length = 0; t103.run(30);
+  const sts = s1.sent.filter((m) => m.t === "st");
+  ok(sts.length >= 5 && sts.length <= 12 && Math.abs(sts[0].x - t103.ev("P.x")) < 400 && ["idle", "walk", "fly", "rfly", "rfly_in", "mine", "mine_down", "climb", "takeoff"].includes(sts[0].a) && (sts[0].f === 1 || sts[0].f === -1), "내 상태를 초당 약 15번 보냄 (30프레임에 " + sts.length + "번)");
+  // 다른 사람 들어옴 → 첫 상태를 받으면 그 자리에 나타남 (이름 · 색 포함)
+  s1._msg({ t: "join", id: "p2", name: "영희", col: 2 });
+  ok(t103.ev("REMOTE.size") === 0 && t103.ev("msg").includes("영희님이 들어왔어요"), "들어왔다는 알림 (위치를 받기 전엔 그리지 않음)");
+  s1._msg({ t: "st", id: "p2", x: t103.ev("P.x + 100"), y: t103.ev("P.y"), f: -1, a: "walk", i: 3, p: 1, th: 0 }); t103.run(3);
+  ok(t103.ev("REMOTE.size") === 1 && t103.ev("REMOTE.get('p2').name") === "영희" && t103.ev("REMOTE.get('p2').col") === 2 && t103.ev("REMOTE.get('p2').pack") === true && t103.canvasTexts().includes("영희"), "첫 상태를 받으면 영희가 나타남 (이름표 · 헬멧 색 2)");
+  s1._msg({ t: "leave", id: "p2" });
+  ok(t103.ev("REMOTE.size") === 0 && t103.ev("msg").includes("영희님이 나갔어요"), "나가면 사라지고 알림");
+  // 방장 넘김 · 끊김
+  s1._msg({ t: "host", id: "p9" }); ok(t103.ev("MP.host"), "다른 사람이 방장이 됐다는 알림은 내 방장 상태를 안 바꿈");
+  s1._msg({ t: "host", id: "p1" }); ok(t103.ev("MP.host"), "내가 방장이 되면 방장 표시");
+  s1._drop();
+  ok(t103.ev("MP.status") === "off" && t103.ev("S.myName") === "" && t103.ev("REMOTE.size") === 0 && t103.ev("MP.err").includes("끊어졌"), "연결이 끊기면 정리 + 안내 (이름표도 사라짐)");
+  s1.sent.length = 0; t103.run(30); ok(s1.sent.length === 0, "끊긴 뒤엔 아무것도 안 보냄");
+  // 들어가기: 서버 오류 · 시간 초과
+  t103.ev("mpConnect('wss://example.trycloudflare.com', 'ZZZZ', false, '영희')"); const s2 = t103.sockets[1]; s2._open();
+  ok(s2.sent[0].t === "join" && s2.sent[0].create === false && s2.sent[0].room === "ZZZZ", "코드로 들어가기 요청");
+  s2._msg({ t: "err", msg: "그 방이 없어요" });
+  ok(t103.ev("MP.status") === "off" && t103.ev("MP.err") === "그 방이 없어요", "서버가 거절하면 이유를 보여 주고 접속 해제");
+  t103.ev("mpConnect('wss://slow.example.com', 'ABCD', false, '느림')"); t103.wait(9000); t103.run(2);
+  ok(t103.ev("MP.status") === "off" && t103.ev("MP.err").includes("응답이 없어요"), "8초 안에 응답이 없으면 포기");
+  t103.ev("mpConnect('wss://ok.example.com', 'ABCD', false, '철수')"); const s3 = t103.sockets[3]; s3._open();
+  s3._msg({ t: "welcome", id: "p5", col: 0, host: false, room: "ABCD", players: [{ id: "p1", name: "방장", col: 1 }] });
+  s3._msg({ t: "st", id: "p1", x: t103.ev("P.x + 50"), y: t103.ev("P.y"), f: 1, a: "idle", i: 0, p: 0, th: 0 }); t103.run(3);
+  ok(t103.ev("MP.host") === false && t103.ev("REMOTE.get('p1').name") === "방장" && t103.ev("REMOTE.get('p1').col") === 1, "들어간 쪽: 먼저 있던 사람의 이름·색을 목록에서 받음");
+  s3._msg({ t: "st", id: "p7", x: 0, y: 0 }); ok(t103.ev("REMOTE.get('p7').name") === "손님", "목록에 없는 사람의 상태는 '손님'으로");
+  t103.ev("mpLeave()"); ok(t103.ev("REMOTE.size") === 0 && t103.ev("MP.status") === "off", "나가기");
+  // 초대 링크로 연 경우: 로그인 뒤 접속 창이 한 번 뜨고 방 코드·주소가 채워져 있음
+  const t104 = boot(path, { w: 1280, h: 760, location: { search: "?room=ab2c&srv=wss%3A%2F%2Fhost.example.com", origin: "https://deep.example", pathname: "/" } }); t104.run(5); await login(t104, "Guest"); t104.run(5);
+  ok(t104.ev("S.mpInvite.room") === "AB2C" && t104.ev("S.mpInvite.srv") === "wss://host.example.com", "초대 링크의 방 코드·서버 주소를 읽음");
+  t104.run(3); await t104.tick();
+  ok(t104.ev("S.state") === "menu" && t104.texts().includes("친구와 같이 하기"), "로그인 뒤 접속 창이 자동으로 한 번 뜸");
+  const inputs = t104.all().filter((n) => n.tag === "input");
+  ok(inputs.length === 3 && inputs[1].value === "wss://host.example.com" && inputs[2].value === "AB2C", "서버 주소와 방 코드가 채워져 있음");
+  const t105 = boot(path, { w: 1280, h: 760, location: { search: "?room=ab2c&srv=http%3A%2F%2Fevil", origin: "https://deep.example", pathname: "/" } }); t105.run(5);
+  ok(t105.ev("S.mpInvite") === undefined, "이상한 서버 주소(http://)의 초대는 무시");
+
   console.log("ALL_OK");
 })().catch((e) => { console.log("FAIL", e.stack || e.message); process.exit(1); });

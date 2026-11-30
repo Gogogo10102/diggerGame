@@ -17,6 +17,15 @@ class El {
   focus() {} select() {}
   click() { if (this.listeners.click) return this.listeners.click({ preventDefault() {} }); }
 }
+// 가짜 WebSocket: 게임이 만든 소켓을 기록해 두고, 테스트가 열기·메시지 넣기를 직접 함
+class FakeWS {
+  constructor(url, all) { this.url = url; this.readyState = 0; this.sent = []; all.push(this); }
+  send(d) { this.sent.push(JSON.parse(d)); }
+  close() { this.readyState = 3; if (this.onclose) this.onclose({}); }
+  _open() { this.readyState = 1; if (this.onopen) this.onopen({}); }
+  _msg(o) { if (this.onmessage) this.onmessage({ data: JSON.stringify(o) }); }
+  _drop() { this.readyState = 3; if (this.onclose) this.onclose({}); }
+}
 const walk = (n, out = []) => { out.push(n); for (const c of n.children || []) walk(c, out); return out; };
 
 function boot(path, opts = {}) {
@@ -58,14 +67,16 @@ function boot(path, opts = {}) {
       setItem: (k, v) => { store.set(k, String(v)); },
       removeItem: (k) => { store.delete(k); },
     };
+  const sockets = [];
   const sandbox = {
-    document, localStorage,
+    document, localStorage, ...(opts.location ? { location: opts.location } : {}),
+    WebSocket: function (url) { return new FakeWS(url, sockets); },
     addEventListener: (n, f) => { handlers[n] = f; },
     matchMedia: () => ({ matches: !!opts.touch }),
     innerWidth: w, innerHeight: h,
     requestAnimationFrame: (f) => { rafCb = f; },
     performance: { now: () => now },
-    console, setTimeout, clearTimeout, btoa, atob, TextEncoder, TextDecoder,
+    console, setTimeout, clearTimeout, btoa, atob, TextEncoder, TextDecoder, URLSearchParams,
   };
   vm.createContext(sandbox);
   // 가짜 시계: 게임 안의 Date.now 도 performance.now(프레임마다 16.7ms)를 따라감 → 실제 시각 기준 기능(용광로·자동 채굴기)도
@@ -74,7 +85,7 @@ function boot(path, opts = {}) {
   vm.runInContext(code, sandbox);
 
   const t = {
-    sandbox, store, body, handlers, docHandlers, canvasHandlers,
+    sandbox, store, sockets, body, handlers, docHandlers, canvasHandlers,
     ev: (s) => vm.runInContext(s, sandbox),
     key: (c, extra = {}) => handlers.keydown({ code: c, key: c, repeat: false, preventDefault() {}, ...extra }),
     keyup: (c) => handlers.keyup({ code: c }),
