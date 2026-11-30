@@ -153,6 +153,8 @@ docs/                  plan.md decisions.md
   낀 것 `P.eq[분류 icon] = id | ""`(세이브 `player.eq`, 기록 없는 칸은 가진 것 중 가장 높은 단계). 특수·제작 장비는 낀 값에 더하는 보너스, 하나씩 끼고 뺌(`P.off`).
   판단은 `worn(id)`·`slotItem(cat)`, 바꾸기는 `equipSlot(cat, id|null)`·`equipToggle(id)`, 새로 사면 `equipNew`. 상점 줄 버튼: 구매 → (가진 것) 장착 → 장착 중. 인벤토리 장비 칸을 눌러도 고름. 화물이 넘치면 작은 화물칸으로 못 바꿈. 로봇 본체는 대상 아님(`EQUIP_FIXED`).
   효과 글 `fxText(fx, slot)`: 장비 칸 값은 "곡괭이 채굴력 1.6", 보너스는 "+0.8"(판매가·행운·연비만 %).
+- **캐는 이펙트(파편)**(2026-11-30, stats.ts `chips(c, r, id, n, power, dir, kind)`·`faceN(dir)`): 파는 방향(`down`/`up`/`left`/`right`)의 **바깥 면**에서 부채꼴로 튐(아래를 파면 위로, 위를 파면 아래로, 옆을 파면 플레이어 쪽으로). `kind` = `tick`(드릴 갈리는 중, 가루 위주) · `hit`(곡괭이 한 번) · `break`(칸이 부서짐, 큰 덩이) · `boom`(폭발, 사방).
+  모양 `q.shape`: `grain` 가루(공기에 걸려 느려짐 `q.drag`) · `chunk` 덩이(밝은 윗·왼쪽 `q.hi` / 어두운 아랫·오른쪽 `q.lo` + 그림자, 바닥에서 튀고 옆 벽·천장에 부딪힘) · `spark` 단단한 돌(12·13·16)에 튀는 노란 불꽃줄 · `glint` 광물이 제 색으로 반짝이며 떠오름. 모양 없는 `spawn()` 파티클(폭발·보물 등)은 예전 네모. 먼지(`puff`)도 같은 바깥 방향으로 피어오름. 그리기는 draw.ts 파티클 루프.
 - **지상 배경 = 마을 건물 톤**(2026-11-30, sprites.ts `SKY`·`SKY_SPAN`·`HILLS`·`PINE`, draw.ts 하늘 구간): 건물 그림의 따뜻한 갈색·돌회색에 맞춰 해질녘 색. 하늘 띠는 **지평선(`surfY`)에서 위로** 크림 → 청회색으로 바뀜(`SKY_SPAN` 560px, 더 위는 맨 위 색) · 먼 산(슬레이트 청회색) · 가까운 언덕(탁한 올리브) + 능선 소나무 실루엣 · 지평선 안개 · 해 번짐. 해·구름 PNG 는 `tools/mapart.py` 의 `sun_img`·`cloud_img` 색을 바꾸고 `python3 tools/make-sky.py && npm run assets:manifest` (make-hires.py 는 타일까지 덮어써서 쓰지 말 것). 미니맵 하늘색 `MAP_SKY` 도 같이.
 - **효과음**: 새 동작을 넣으면 `sfx("이름")` 도 같이 (`core/sound.ts` 의 목록에서 고르거나 추가). 테스트 환경에선 소리 없이 지나감.
 

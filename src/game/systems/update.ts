@@ -3,7 +3,7 @@ import "./town.ts";   // 실행 순서 보장: 바로 앞 모듈을 먼저 실�
 import { B_CRAFT, B_FURN, B_SHOP, BUILD_COLS, H, HH, HW, inB, layerOf, LAYERS, MINE_COL, ORE_COL, PX, SURF, T, TILE, W, cnum, won } from "../core/config.ts";
 import { P } from "../core/player.ts";
 import { S } from "../core/state.ts";
-import { BANNER_T, FUEL_DIG, FUEL_IDLE, FUEL_THRUST, STAT, oreYield, bannerQ, bombs, canFly, cargoAdd, cargoCap, cargoCount, chips, drillMult, flashes, floaters, maxFuel, maxHp, pushBanner, recalcStats, say, spawn, teleId, teleMax, updateFx } from "../core/stats.ts";
+import { BANNER_T, faceN, FUEL_DIG, FUEL_IDLE, FUEL_THRUST, STAT, oreYield, bannerQ, bombs, canFly, cargoAdd, cargoCap, cargoCount, chips, drillMult, flashes, floaters, maxFuel, maxHp, pushBanner, recalcStats, say, spawn, teleId, teleMax, updateFx } from "../core/stats.ts";
 import { ICON, dirtTiles, gasTile } from "../art/sprites.ts";
 
 // 보물 상자 열기: 깊을수록 많은 돈 + 25% 확률로 소모품 하나. 처음 열면 알림
@@ -310,11 +310,11 @@ export function explode(b) {
     tiles[r * W + c] = 0;
     seen[r * W + c] = 1;
     broke++;
-    if (TILE[id].fragile) { shatterOre(id, c, r, true); chips(c, r, id, 5, 1.5); continue; }   // 약한 광물은 폭발에도 부서짐
+    if (TILE[id].fragile) { shatterOre(id, c, r, true); chips(c, r, id, 5, 1.5, null, "boom"); continue; }   // 약한 광물은 폭발에도 부서짐
     if ((id < 12 || ORE_COL[id]) && id !== 7) onMined(id);
     if (id === 17) { onMined(id); openChest(c, r); }               // 폭파해도 상자는 열림
     if (id === 18) floaters.push({ x: (c + 0.5) * T, y: r * T, text: "가스 연소!", color: "#ffb020", life: 1.1 });   // 폭파하면 가스는 타서 없어짐
-    chips(c, r, id, 5, 1.5);
+    chips(c, r, id, 5, 1.5, null, "boom");
     if (TILE[id].value > 0) {
       const yn = oreYield(id), k = cargoAdd(id, yn); got += k;
       if (k < yn) { spawnDrop(id, (c + 0.5) * T, (r + 0.5) * T, yn - k); lost += yn - k; }
@@ -539,23 +539,25 @@ export function update(dt) {
       if (P.mech) S.dig.t += dt;                                     // 드릴은 누르는 동안 계속 깎이고, 곡괭이는 내리찍을 때만 깎임
       S.digPT -= dt;
       if (S.digPT <= 0) {
-        if (P.mech) { S.digPT = 0.06; chips(S.dig.c, S.dig.r, id, 2, 1, digDir); sfx("dig", { hard: info.hard >= 1.2, vol: 0.45 }); }   // 드릴 소리 위에 흙 부스러지는 소리
+        if (P.mech) { S.digPT = 0.06; chips(S.dig.c, S.dig.r, id, 2, 1, digDir, "tick"); sfx("dig", { hard: info.hard >= 1.2, vol: 0.45 }); }   // 드릴 소리 위에 흙 부스러지는 소리
         else {                                                       // 곡괭이: 휘두를 때마다 한 번씩 콱 (그림의 휘두르기와 같은 박자)
           S.digPT += PICK_SWING; S.dig.t += PICK_SWING;
-          chips(S.dig.c, S.dig.r, id, 6, 1.3, digDir); sfx("dig", { hard: info.hard >= 1.2, vol: 0.85, pitch: 1.25 });
+          chips(S.dig.c, S.dig.r, id, 6, 1.3, digDir, "hit"); sfx("dig", { hard: info.hard >= 1.2, vol: 0.85, pitch: 1.25 });
           S.pickHitT = 0.1;
         }
         if (Math.random() < 0.8) {                                 // 드릴 끝에서 먼지가 피어오름
           const [fx, fy] = digDir === "down" ? [P.x + P.facing * 4, tgt[1] * T] : digDir === "up" ? [P.x, (tgt[1] + 1) * T] : [digDir === "right" ? tgt[0] * T : (tgt[0] + 1) * T, P.y + 6];
-          puff(fx, fy, (digDir === "left" ? 1 : digDir === "right" ? -1 : (Math.random() - 0.5)) * (20 + Math.random() * 30) * PX, -(6 + Math.random() * 18) * PX, 3 + Math.random() * 3, dustCol(tgt[1]), 0.5 + Math.random() * 0.3);
+          const [dnx, dny] = faceN(digDir), sp = (20 + Math.random() * 30) * PX, jit = (Math.random() - 0.5) * 30 * PX;   // 먼지도 파편처럼 면의 바깥 방향으로 피어오름
+          puff(fx, fy, dnx * sp + (dnx === 0 ? jit : 0), dny * sp + (dnx !== 0 ? -(6 + Math.random() * 18) * PX : 0) + (dny !== 0 ? 0 : jit * 0.2), 3 + Math.random() * 3, dustCol(tgt[1]), 0.5 + Math.random() * 0.3);
         }
       }
       if (S.dig.t >= hardOf(id, S.dig.r) / drillMult()) {
         tiles[tgt[1] * W + tgt[0]] = 0;
         const shatter = P.mech && info.fragile;                    // 약한 광물(호박·오팔·고대 호박)은 로봇 톱니에 부서짐 → 사람 곡괭이로만
         if (!shatter) onMined(id);
-        chips(tgt[0], tgt[1], id, 12, 1.4, digDir);
-        for (let k = 0; k < 4; k++) puff((tgt[0] + 0.2 + Math.random() * 0.6) * T, (tgt[1] + 0.2 + Math.random() * 0.6) * T, (Math.random() - 0.5) * 40 * PX, -(4 + Math.random() * 14) * PX, 5 + Math.random() * 5, dustCol(tgt[1]), 0.7 + Math.random() * 0.4);
+        chips(tgt[0], tgt[1], id, 12, 1.4, digDir, "break");
+        { const [bnx, bny] = faceN(digDir);                         // 부서질 때 큰 먼지는 바깥 방향으로 쏠려 퍼짐
+          for (let k = 0; k < 5; k++) puff((tgt[0] + 0.2 + Math.random() * 0.6) * T, (tgt[1] + 0.2 + Math.random() * 0.6) * T, (Math.random() - 0.5) * 40 * PX + bnx * 36 * PX, -(4 + Math.random() * 14) * PX + bny * 30 * PX, 5 + Math.random() * 6, dustCol(tgt[1]), 0.7 + Math.random() * 0.4); }
         S.dig = null;
         if (id === 17) openChest(tgt[0], tgt[1]);
         else if (id === 18) releaseGas(tgt[0], tgt[1]);

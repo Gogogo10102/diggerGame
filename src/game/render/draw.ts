@@ -566,11 +566,32 @@ export function draw() {
 
   // 파티클
   for (const q of parts) {
-    const s = q.life < q.max * 0.3 ? 2 : q.size;
-    const x = Math.round(q.x - camX), y = Math.round(q.y - camY);
-    if (q.bounce && s >= 4) { ctx.fillStyle = "rgba(0,0,0,0.45)"; ctx.fillRect(x + 2, y + 2, s, s); }   // 흙 덩이는 그늘을 붙여 입체감
-    ctx.fillStyle = q.color;
-    ctx.fillRect(x, y, s, s);
+    const fade = q.life < q.max * 0.3, x = Math.round(q.x - camX), y = Math.round(q.y - camY);
+    if (q.shape === "spark") {                                       // 불꽃줄: 날아가는 방향으로 늘어진 꼬리 (2px 도트 4개, 뒤로 갈수록 흐림)
+      const sp = Math.hypot(q.vx, q.vy) || 1, ux = q.vx / sp, uy = q.vy / sp;
+      ctx.fillStyle = q.color;
+      for (let j = 0; j < 4; j++) { ctx.globalAlpha = (1 - j * 0.22) * Math.min(1, q.life / (q.max * 0.5)); ctx.fillRect(Math.round(x - ux * j * 3), Math.round(y - uy * j * 3), 2, 2); }
+      ctx.globalAlpha = 1;
+    } else if (q.shape === "glint") {                                // 광물 반짝임: 깜빡이는 십자 별
+      const on = ((q.life * 16) | 0) % 2, a = Math.min(1, q.life / (q.max * 0.5)), s = on ? q.size : q.size - 2;
+      ctx.globalAlpha = a; ctx.fillStyle = q.color;
+      ctx.fillRect(x - (s >> 1), y - 1, s, 2); ctx.fillRect(x - 1, y - (s >> 1), 2, s);
+      ctx.fillStyle = "#fff"; ctx.fillRect(x - 1, y - 1, 2, 2);
+      ctx.globalAlpha = 1;
+    } else if (q.shape === "grain") {                                // 가루: 작은 점, 사라질 때 흐려짐
+      ctx.globalAlpha = fade ? Math.max(0, q.life / (q.max * 0.3)) : 1; ctx.fillStyle = q.color;
+      ctx.fillRect(x, y, q.size, q.size); ctx.globalAlpha = 1;
+    } else if (q.shape === "chunk") {                                // 덩이: 윗·왼쪽 밝게, 아래·오른쪽 어둡게 + 그림자
+      const s = fade ? Math.max(2, q.size - 2) : q.size;
+      if (s >= 4) { ctx.fillStyle = "rgba(0,0,0,0.4)"; ctx.fillRect(x + 2, y + 2, s, s); }
+      ctx.fillStyle = q.color; ctx.fillRect(x, y, s, s);
+      if (s >= 4) { ctx.fillStyle = q.hi; ctx.fillRect(x, y, s - 2, 2); ctx.fillRect(x, y, 2, s - 2); ctx.fillStyle = q.lo; ctx.fillRect(x + 2, y + s - 2, s - 2, 2); ctx.fillRect(x + s - 2, y + 2, 2, s - 2); }
+    } else {                                                         // 그 밖의 파티클(폭발·보물 등): 예전 네모
+      const s = q.life < q.max * 0.3 ? 2 : q.size;
+      if (q.bounce && s >= 4) { ctx.fillStyle = "rgba(0,0,0,0.45)"; ctx.fillRect(x + 2, y + 2, s, s); }
+      ctx.fillStyle = q.color;
+      ctx.fillRect(x, y, s, s);
+    }
   }
 
   // 먼지 구름
