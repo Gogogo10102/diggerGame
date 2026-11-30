@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "node tools/check-imports.mjs && node tests/relay.cjs && node tools/build-test-html.mjs && node tests/smoke.cjs",
     "relay": "node server/relay.mjs",
-    "assets:manifest": "node tools/make-manifest.mjs"
+    "assets:manifest": "node tools/make-manifest.mjs",
+    "host": "node tools/host.mjs"
   },
   "devDependencies": {
     "typescript": "^5.9.2",

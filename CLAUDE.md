@@ -16,6 +16,7 @@
 | `npm run typecheck` | 타입 검사 |
 | `npm run build` | `dist/` 에 배포용 파일 생성 (Cloudflare Pages가 이걸 올림) |
 | `npm run relay` | 멀티플레이 중계 서버(포트 8787). 방장 PC 에서 켬 → `docs/multiplayer-host.md` |
+| `npm run host` | 방장용 한 번에 켜기: 중계 서버 + 게임 화면 + 터널 2개(cloudflared 필요), 주소를 보여 주고 Ctrl+C 한 번에 전부 끔 (`tools/host.mjs`) |
 | `npm run assets:manifest` | `public/assets` 의 PNG 목록(manifest.json) 다시 만들기 |
 
 **코드를 바꾸면 커밋 전에 반드시 `npm test` 를 돌리고 ALL_OK 를 확인하세요.**
