@@ -6,6 +6,7 @@ import { CLOUDS, DIRT_VAR, ICON, ORE_SPR, ORE_HI_SPARK, ORE_FLECK_SPARK, ORE_FLE
 import { AS, B_CRAFT, B_FURN, B_SHOP, BUILD_COLS, H, HH, layerOf, LAYERS, MINE_COL, ORE_COL, ORE_ORDER, PX, SURF, T, TILE, W, cnum, won } from "../core/config.ts";
 import { P } from "../core/player.ts";
 import { S } from "../core/state.ts";
+import { HELMET_TAG, REMOTE, remoteStep } from "../core/remote.ts";
 import { BANNER_T, SHOP_PER, STAT, bombs, cargoCap, cargoCount, cargoFull, cargoSlots, cargoStack, cargoUsed, curZoom, drillMult, flashes, floaters, maxFuel, maxHp, parts, teleId, teleMax } from "../core/stats.ts";
 import { baseTiles, ensureRect, hardOf, isAir, natAir, seen, tiles } from "../core/world.ts";
 import { HOT, LOOK, VIS_BASE, visR } from "../data/consumables.ts";
@@ -141,14 +142,18 @@ const MINE_REACH = 26;                                               // 곡괭�
 export const PCX = 40, PFT = 68;                                     // 칸 안의 모자 가운데 x · 발바닥 y (make-player.py 와 짝)
 //  (fx, fy) = 발밑 가운데 화면 자리, k = 배율(정수). 몸은 시트의 왼쪽/오른쪽 줄을 그대로, 곡괭이만 좌우로 뒤집어 그림
 //  백팩 로켓을 샀고 로켓 착장 시트가 있으면 그 시트로 그림 (모든 동작 + 날기)
-export const rocketLook = () => STAT.rocket > 0 && PLAYER_IMG.rocket.width >= PSZ * ROCKET_CELLS;
-function drawHumanAt(fx, fy, facing, ps, k = 1, pack = false) {
-  const sheet = pack && rocketLook() ? "rocket" : "body";
+const rocketSheetOk = () => PLAYER_IMG.rocket.width >= PSZ * ROCKET_CELLS;
+export const rocketLook = () => STAT.rocket > 0 && rocketSheetOk();
+//  opt: { col: 헬멧 색 0~3(멀티) · name: 머리 위 이름표 · thrust: 로켓 분사 중(없으면 내 S.thrustOn) }
+function drawHumanAt(fx, fy, facing, ps, k = 1, pack = false, opt = null) {
+  const col = opt && opt.col > 0 ? "_" + opt.col : "";
+  const thrust = opt && opt.thrust !== undefined ? opt.thrust : S.thrustOn;
+  const sheet = (pack && rocketSheetOk() ? "rocket" : "body") + col;
   const body = playerFrame(ps.anim, ps.i, facing, sheet);
   ctx.save();
   ctx.translate(fx, fy);
   if (k !== 1) ctx.scale(k, k);
-  if (body.width < PSZ) { if (facing < 0) ctx.scale(-1, 1); ctx.drawImage(body, -32, -60, 64, 64); ctx.restore(); return; }   // 시트 파일이 없을 때: 32px 대체 그림을 2배로
+  if (body.width < PSZ) { if (facing < 0) ctx.scale(-1, 1); ctx.drawImage(body, -32, -60, 64, 64); ctx.restore(); nameTag(fx, fy, k, opt); return; }   // 시트 파일이 없을 때: 32px 대체 그림을 2배로
   const pk = ps.pick ? pickImg(LOOK.pick || 0) : null;
   const drawPick = () => {
     if (!pk) return;
@@ -160,7 +165,7 @@ function drawHumanAt(fx, fy, facing, ps, k = 1, pack = false) {
     ctx.restore();
   };
   if (pack && PLAYER_IMG.pack.width > 8 && body.width >= PSZ && !PLAYER_HAS_PACK) ctx.drawImage(PLAYER_IMG.pack, (facing < 0 ? 44 : 16) - PCX, 38 - PFT);
-  if (sheet === "rocket" && S.thrustOn && PLAYER_IMG.flame.width >= 120) {       // 로봇 점화 불꽃(PixelLab)을 로켓 통 분사구에 붙임: 점화 직후 작은 불 → 분사 둘을 번갈아
+  if (sheet.startsWith("rocket") && thrust && PLAYER_IMG.flame.width >= 120) {       // 로봇 점화 불꽃(PixelLab)을 로켓 통 분사구에 붙임: 점화 직후 작은 불 → 분사 둘을 번갈아
     const [nx, ny] = ROCKET_NOZZLE[playerCell(ps.anim, ps.i)] || ROCKET_NOZZLE[0];
     const fi = S.thrustT < 0.1 ? 0 : 1 + (Math.floor(S.animT * 14) & 1);
     ctx.save(); ctx.translate(facing * (nx - PCX), ny - PFT); if (facing < 0) ctx.scale(-1, 1);
@@ -171,6 +176,12 @@ function drawHumanAt(fx, fy, facing, ps, k = 1, pack = false) {
   ctx.drawImage(body, -PCX, -PFT);
   if (pk && ps.pick.front) drawPick();
   ctx.restore();
+  nameTag(fx, fy, k, opt);
+}
+//  머리 위 이름표 (멀티플레이). 헬멧 꼭대기 ≈ 발밑 위 42px
+function nameTag(fx, fy, k, opt) {
+  if (!opt || !opt.name) return;
+  txt(opt.name, fx, fy - Math.round(42 * k) - 18, HELMET_TAG[opt.col || 0], 12, "center");
 }
 const PLAYER_HAS_PACK = true;                                        // 지금 광부 그림은 배낭을 메고 있음 → 백팩 로켓 그림은 겹쳐 그리지 않음
 function drawHuman(px, py) {
@@ -183,7 +194,18 @@ function drawHuman(px, py) {
     const dist = P.facing > 0 ? S.dig.c * T - P.x : P.x - (S.dig.c + 1) * T;   // 몸 가운데 ~ 블록 면
     lean = P.facing * Math.max(-6, Math.min(T / 2, Math.round(dist - (MINE_REACH - 4))));
   }
-  drawHumanAt(px + lean, py + HH + hit, P.facing, ps, 1, STAT.rocket > 0);
+  drawHumanAt(px + lean, py + HH + hit, P.facing, ps, 1, STAT.rocket > 0, S.myName ? { col: S.myCol || 0, name: S.myName } : null);
+}
+//  다른 사람들 (멀티플레이): 받은 자리로 부드럽게 다가가며 그림. 로봇 탄 모습은 아직 사람으로 그림
+let _remoteT = 0;
+function drawRemotes(camX, camY, vw, vh) {
+  if (!REMOTE.size) return;
+  remoteStep(Math.min(0.1, Math.max(0, (S.animT || 0) - _remoteT))); _remoteT = S.animT || 0;
+  for (const r of REMOTE.values()) {
+    const px = Math.round(r.x - camX), py = Math.round(r.y - camY);
+    if (px < -T * 2 || px > vw + T * 2 || py < -T * 3 || py > vh + T * 2) continue;
+    drawHumanAt(px, py + HH, r.facing, { anim: r.anim, i: r.i, pick: null }, 1, r.pack, { col: r.col, name: r.name, thrust: r.thrust });
+  }
 }
 // ---- 마을 차고 ----
 function drawGarage(camX, camY, vw) {
@@ -614,6 +636,8 @@ export function draw() {
     ctx.globalAlpha = on ? 1 : 0.6; blit(itemIcon(teleId()), px, py, T, T); ctx.globalAlpha = 1;   // 패드 = 그 단계 텔레포터 그림
   }
 
+  // 다른 사람들 (내 몸 뒤)
+  if (S.state !== "title") drawRemotes(camX, camY, vw, cv.height);
   // 플레이어 (타이틀 화면에선 로고 위 로봇만 보이게 숨김)
   if (P.dead <= 0 && S.state !== "title" && !P.mech) drawHuman(Math.round(P.x - camX), Math.round(P.y - camY));
   if (P.dead <= 0 && S.state !== "title" && P.mech) {
@@ -683,6 +707,8 @@ export function draw() {
     ctx.restore();
     if (S.thrustOn) drawThrustFlame(px, py + HH);
   }
+  // 로봇을 탄 내 이름표 (멀티플레이). 로봇은 사람보다 커서 26px 위에
+  if (P.dead <= 0 && S.state !== "title" && P.mech && S.myName) nameTag(Math.round(P.x - camX), Math.round(P.y - camY) + HH - 26, 1, { col: S.myCol || 0, name: S.myName });
 
   // 떠오르는 글자
   for (const f of floaters) {

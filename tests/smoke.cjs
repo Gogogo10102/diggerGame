@@ -1821,5 +1821,38 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   ok(t101.ev("CONS.medkit.name") === "산소 캔" && t101.ev("HOT[7]") === "medkit" && t101.ev("fxText(ITEMS.o2_2.fx, SLOT_OF.o2_2)").includes("최대 산소"), "구급상자 → 산소 캔 (8번) · 효과 글 '최대 산소'");
   t101.ev("S.o2Off = true");
 
+  console.log("[54] 멀티 준비: 월드 변경 한 곳(setTile) · 헬멧 색 4벌 · 이름표 · 원격 플레이어");
+  const t102 = boot(path, { w: 1280, h: 760 }); t102.run(5); await login(t102, "Multi"); t102.run(5);
+  // setTile: 바뀐 칸만 알림, 같은 값이면 알림 없음, setTileQuiet 은 알림 없음
+  t102.ev("WORLD_HOOK.log = []; WORLD_HOOK.on = (i, v) => WORLD_HOOK.log.push(i + ':' + v); tiles[1234] = 1; setTile(1234, 0); setTile(1234, 0); setTileQuiet(1234, 1)");
+  ok(t102.ev("WORLD_HOOK.log.join()") === "1234:0" && t102.ev("tiles[1234]") === 1, "setTile: 바뀐 칸만 한 번 알림 · setTileQuiet 은 알림 없음");
+  // 폭발·곡괭이 파기가 알림을 거침
+  t102.ev("(() => { WORLD_HOOK.log = []; const c = 40, r = SURF + 20; ensureRect(c - 6, r - 6, c + 6, r + 6); for (let y = r - 4; y <= r + 4; y++) for (let x = c - 4; x <= c + 4; x++) tiles[y * W + x] = 1; explode({ c, r, rad: 2, steel: false }); })()");
+  ok(t102.ev("WORLD_HOOK.log.length") >= 5 && t102.ev("WORLD_HOOK.log.every((e) => e.endsWith(':0'))"), "폭발로 사라진 칸이 전부 알림으로 나감");
+  t102.ev("WORLD_HOOK.on = null");
+  // 헬멧 색 시트: 4색 이름·이름표 색, 이름 정리
+  ok(t102.ev("HELMET_NAME.join()") === "파랑,빨강,초록,노랑" && t102.ev("HELMET_TAG.length") === 4 && t102.ev("MAX_PLAYERS") === 4, "헬멧 색 4가지 · 최대 4명");
+  ok(t102.ev("cleanNick('  <b>아주긴이름을가진광부님</b> ')") === "b아주긴이름을가" && t102.ev("cleanNick('')") === "손님" && t102.ev("cleanHelmet(9)") === 0 && t102.ev("cleanHelmet(2)") === 2, "이름 정리(꺾쇠·길이 8자·빈 이름) · 잘못된 색 번호는 파랑");
+  // 색 시트가 없으면(테스트·불러오기 전) 기본 색으로 그림, 있으면 그 시트로
+  ok(t102.ev("playerFrame('idle', 0, 1, 'body_2') === playerFrame('idle', 0, 1, 'body')") || t102.ev("playerFrame('idle', 0, 1, 'body_2').width") > 0, "색 시트가 없어도 오류 없이 기본 색으로");
+  t102.ev("PLAYER_IMG.body.width = 80 * 45; PLAYER_IMG.body.height = 160; PLAYER_IMG.body_2.width = 80 * 45; PLAYER_IMG.body_2.height = 160");
+  ok(t102.ev("playerFrame('idle', 0, 1, 'body_2') !== playerFrame('idle', 0, 1, 'body')"), "색 시트가 있으면 그 시트의 칸을 씀");
+  t102.ev("PLAYER_IMG.body_2.width = 1; PLAYER_IMG.body_2.height = 1; PLAYER_IMG.body.width = 1; PLAYER_IMG.body.height = 1");
+  // 원격 플레이어: 들어옴 · 이름표가 그려짐 · 4명 제한 · 부드럽게 따라감 · 나감
+  t102.ev("remoteClear(); remoteSet('a', { name: '철수', col: 1, x: P.x + 120, y: P.y, facing: -1, anim: 'walk', i: 2 }); remoteSet('b', { name: '영희', col: 2, x: P.x - 120, y: P.y }); remoteSet('c', { name: '민수', col: 3, x: P.x + 200, y: P.y })"); t102.run(3);
+  ok(t102.ev("REMOTE.size") === 3 && t102.canvasTexts().includes("철수") && t102.canvasTexts().includes("영희") && t102.canvasTexts().includes("민수"), "원격 플레이어 3명 + 나 = 4명: 머리 위 이름표가 그려짐");
+  ok(t102.ev("remoteSet('d', { name: '다섯째', x: 0, y: 0 })") === null && t102.ev("REMOTE.size") === 3, "5번째 사람은 받지 않음 (최대 4명)");
+  t102.ev("remoteSet('a', { x: REMOTE.get('a').x + 100 })"); const ax0 = t102.ev("REMOTE.get('a').x"); t102.run(2); const ax1 = t102.ev("REMOTE.get('a').x");
+  t102.run(60); const ax2 = t102.ev("REMOTE.get('a').x"), atx = t102.ev("REMOTE.get('a').tx");
+  ok(ax1 > ax0 && Math.abs(ax2 - atx) < 1, "받은 자리로 부드럽게 다가감 (한 번에 튀지 않음)");
+  t102.ev("remoteSet('a', { x: REMOTE.get('a').x + 5000 })"); t102.run(3);
+  ok(Math.abs(t102.ev("REMOTE.get('a').x - REMOTE.get('a').tx")) < 1, "너무 멀리 옮겨 가면(텔레포트) 바로 붙음");
+  t102.ev("remoteDrop('b')"); ok(t102.ev("REMOTE.size") === 2, "나가면 목록에서 빠짐");
+  // 내 이름표: 이름을 정했을 때만 (혼자 할 땐 없음)
+  t102.ev("remoteClear()"); t102.run(2); ok(!t102.canvasTexts().includes("광부"), "혼자일 땐 이름표 없음");
+  t102.ev("S.myName = '광부'; S.myCol = 3"); t102.run(2); ok(t102.canvasTexts().includes("광부"), "이름을 정하면 로봇 위에도 이름표");
+  t102.ev("P.mech = false"); t102.run(1); t102.ev("S.myName = '채굴러'"); t102.run(2); ok(t102.canvasTexts().includes("채굴러"), "사람일 때도 내 머리 위에 이름표");
+  t102.ev("S.myName = ''; S.myCol = 0");
+
   console.log("ALL_OK");
 })().catch((e) => { console.log("FAIL", e.stack || e.message); process.exit(1); });

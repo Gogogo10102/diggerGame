@@ -721,7 +721,10 @@ export const ROCKET_CELLS = 36;
 export const ROCKET_NOZZLE = [[26,60],[25,60],[25,59],[25,58],[25,59],[25,60],[24,59],[24,58],[25,58],[25,60],[26,60],[26,60],[25,60],[25,60],[25,60],[25,60],[25,60],[25,60],[25,60],[25,56],[26,51],[26,61],[27,61],[24,60],[25,60],[26,52],[26,62],[26,60],[26,60],[26,59],[26,59],[26,60],[26,61],[26,60],[26,61],[26,60]];
 //  칸 안의 손(곡괭이 손잡이) 자리 — 오른쪽을 볼 때. 왼쪽은 draw.ts 가 좌우로 뒤집어 씀
 export const PGRIP = { raise: [42, 46], crouch: [51, 50], back: [30, 50] };
-export const PLAYER_IMG = { body: sprite(1, 1, () => {}), pick: sprite(1, 1, () => {}), pack: sprite(1, 1, () => {}), rocket: sprite(1, 1, () => {}), flame: sprite(1, 1, () => {}) };   // rocket = 로켓 착장 시트, flame = 로봇 점화 불꽃 3칸(40x48, 분사구 (20, 2))
+export const PLAYER_IMG = { body: sprite(1, 1, () => {}), pick: sprite(1, 1, () => {}), pack: sprite(1, 1, () => {}), rocket: sprite(1, 1, () => {}), flame: sprite(1, 1, () => {}),
+  // 헬멧 색 1~3 (0 = 기본 파랑). tools/make-player-colors.py 가 body·rocket 에서 헬멧만 색을 돌려 만듦 (멀티플레이 구분용)
+  body_1: sprite(1, 1, () => {}), body_2: sprite(1, 1, () => {}), body_3: sprite(1, 1, () => {}),
+  rocket_1: sprite(1, 1, () => {}), rocket_2: sprite(1, 1, () => {}), rocket_3: sprite(1, 1, () => {}) };   // rocket = 로켓 착장 시트, flame = 로봇 점화 불꽃 3칸(40x48, 분사구 (20, 2))
 const PLAYER_CACHE = new Map();
 // 회색 칸만 단계 색으로 (곡괭이 자루 나무색은 그대로)
 function tintGrayOnly(src, ramp) {
@@ -749,11 +752,12 @@ const PLAYER_FALLBACK = sprite(32, 32, (p) => {
 //  sheet: "body" 기본 착장 · "rocket" 백팩 로켓 착장 (칸 배치 같음 + 날기 칸)
 export const playerCell = (anim, i) => { const A = PLAYER_ANIM[anim] || PLAYER_ANIM.idle, n = A.f.length; return A.f[((i % n) + n) % n]; };
 export function playerFrame(anim, i, facing = 1, sheet = "body") {
-  const src = PLAYER_IMG[sheet] || PLAYER_IMG.body;
+  let src = PLAYER_IMG[sheet];
+  if (!src || src.width < PSZ) { sheet = sheet.split("_")[0]; src = PLAYER_IMG[sheet] || PLAYER_IMG.body; }   // 색 시트가 아직 없으면 기본 색으로
   if (src.width < PSZ) return PLAYER_FALLBACK;
   const c = playerCell(anim, i);
   const r = facing < 0 && src.height >= PSZ * 2 ? 1 : 0;
-  const key = sheet[0] + c + "," + r;
+  const key = sheet + c + "," + r;
   let im = PLAYER_CACHE.get(key);
   if (!im) { im = sprite(PSZ, PSZ, (p, g) => g.drawImage(src, c * PSZ, r * PSZ, PSZ, PSZ, 0, 0, PSZ, PSZ)); PLAYER_CACHE.set(key, im); }
   return im;

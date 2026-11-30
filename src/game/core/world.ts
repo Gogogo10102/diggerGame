@@ -270,6 +270,12 @@ export function genChunk(cx, cy) {
   genMask[k] = 1;
 }
 // 처음부터 비어 있던 칸(자연 동굴·빈 틈) vs 플레이어가 판 칸. 자연 동굴은 무너지거나 떨어지지 않게 다르게 다룸
+// 게임 중 월드 변경(파기·폭발·낙하·설치·재생)은 전부 setTile 로 → 멀티에서 다른 사람에게 알리는 자리(WORLD_HOOK.on).
+// 월드 생성·불러오기는 (시드로 같은 결과가 나오므로) 이 함수를 거치지 않고 tiles 에 직접 씀.
+export const WORLD_HOOK = { on: null };
+export function setTile(i, v) { if (tiles[i] === v) return; tiles[i] = v; if (WORLD_HOOK.on) WORLD_HOOK.on(i, v); }
+// 다른 사람이 알려 온 변경: 알림 없이 적용(되돌려 보내지 않게)
+export function setTileQuiet(i, v) { tiles[i] = v; }
 export const natAir = (i) => tiles[i] === 0 && baseTiles[i] === 0;
 export const dugAir = (i) => tiles[i] === 0 && baseTiles[i] !== 0;
 export const isGen = (c, r) => c >= 0 && c < W && r >= 0 && r < H && genMask[((r / CH) | 0) * CW + ((c / CH) | 0)] === 1;
