@@ -7,8 +7,8 @@ import { TILE, cnum, won } from "../core/config.ts";
 import { P } from "../core/player.ts";
 import { S } from "../core/state.ts";
 import { EQUIP_FIXED, SLOT_OF, STAT, cargoRoom, cargoSlots, cargoStack, cargoUsed, worn } from "../core/stats.ts";
-import { SHOP_TABS, craftTabs, fixTab, shopTabs } from "../data/consumables.ts";
-import { CATS, ITEMS, LV_MAX, itemLv, lvCost, reqMet } from "../data/items.ts";
+import { SHOP_TABS, craftTabs, fixTab, shopCat, shopTabs } from "../data/consumables.ts";
+import { CATS, ITEMS, LV_MAX, itemLv, lvCost, lvNext, reqMet } from "../data/items.ts";
 import { RECIPE_CATS } from "../data/recipes.ts";
 import { GLYPH, MT, SY, blit, btnPx, btnTxt, ctx, rivet, titleTxt, glyph, hazard, keycap, panel, pxBox, segBar, setFont, txt, well } from "./util.ts";
 import { BARS, BAR_KEYS, BAR_MULT, FURNACE_LV, ORE_PER_BAR, SKILL_COST, SKILL_STEP, barIcon, furnaceCan, matHave, matIcon, matName, smeltRate } from "../systems/furnace.ts";
@@ -352,7 +352,7 @@ const SHOP_CARDS = 4;
 export function drawShopModal(vw, vh) {
   if (!kitOn() || vw < 560) return drawShopList(vw, vh);             // vw 는 이미 UI 배율로 나눈 크기
   S.shopTab = fixTab(S.shopTab, shopTabs());
-  const cat = SHOP_TABS[S.shopTab], len = cat.ids.length;
+  const cat = shopCat(S.shopTab), len = cat.ids.length;
   const f = townFrame(vw, vh, cat.name, null, 0, null, "[ ] 건물 이동 · ←→ 분류 · ↑↓ 고르기 · 휠·끌기 옆으로 · Enter 구매·장착 · Esc 닫기");
   if (f.narrow) return;                                              // (townFrame 이 좁다고 판단하면 위에서 걸러짐)
   const low = f.short;
@@ -408,7 +408,7 @@ export function drawShopModal(vw, vh) {
       txt(fxNum(sl, v) + (better ? "  (+" + fxNum(sl, v - cur) + ")" : ""), mid, y, better ? SY.green : on ? SY.y : SY.txt, 16, "center", SY.ink);
       y += 22;
     } else if (it.lv) {                                              // 레벨 장비: 대충 어떤 효과인지 + 레벨 막대
-      txt(lvDesc(it), mid, y, SY.dim, 12, "center", SY.ink); y += 18;
+      txt(owned && lv >= LV_MAX && lvNext(id) ? "→ " + ITEMS[lvNext(id)].name : lvDesc(it), mid, y, owned && lv >= LV_MAX && lvNext(id) ? SY.gold : SY.dim, 12, "center", SY.ink); y += 18;   // Lv.100: 강화하면 넘어갈 장비
       if (owned) {
         txt("Lv." + lv + " / " + LV_MAX, mid, y, lv >= LV_MAX ? SY.y : SY.green, 16, "center", SY.ink); y += 22;
         const bw0 = cwid - 40;
@@ -427,7 +427,11 @@ export function drawShopModal(vw, vh) {
       const rq = ctx.measureText(reqText(it)).width <= cwid - 28 || it.req === "robot" ? reqText(it) : ITEMS[it.req].name + (ITEMS[it.req].lv ? " Lv." + LV_MAX : "");
       txt(fitText(rq, cwid - 28, 12), mid, y, SY.warn, 12, "center", SY.ink);
     }
-    if (it.lv && lv >= LV_MAX) uiBtn(bx, by, bw, bh, "최대 레벨", null, "steel", false, null);
+    if (it.lv && lv >= LV_MAX) {                                       // Lv.100: [강화] = 같은 줄의 다음 장비 (값 = 그 장비 가격)
+      const nx = lvNext(id);
+      if (nx) uiBtn(bx, by, bw, bh, "강화 " + money(ITEMS[nx].cost), null, "gold", P.money >= ITEMS[nx].cost, "buy", id);
+      else uiBtn(bx, by, bw, bh, "최대 레벨", null, "steel", false, null);
+    }
     else if (it.lv && owned) uiBtn(bx, by, bw, bh, price, null, "go", !poor, "buy", id);
     else if (on) uiBtn(bx, by, bw, bh, "장착 중", null, "steel", false, null);
     else if (owned) uiBtn(bx, by, bw, bh, "장착", null, "gold", true, "buy", id);
@@ -477,7 +481,7 @@ function shopEdge(x, y, h, dir) {
 function shopBar(f, cat, by, barH, sc) {
   kit("bar", f.cx, by, f.cw, barH);
   const selIt = cat.cons && ITEMS[cat.ids[S.shopSel]];
-  const tip = S.msgT > 0 ? S.msg : selIt ? selIt.name + " · " + selIt.desc : cat.slot ? "한 칸에 하나만 껴요 · 가진 장비는 [장착]으로 바꿔 끼기" : cat.cats.length > 1 ? "특수 장비는 또 사면 레벨 업 · Lv.100 이면 다음 장비가 열려요" : "산 장비는 바로 장착 · 빼려면 인벤토리 장비 탭";
+  const tip = S.msgT > 0 ? S.msg : selIt ? selIt.name + " · " + selIt.desc : cat.slot ? "한 칸에 하나만 껴요 · 가진 장비는 [장착]으로 바꿔 끼기" : cat.cats.length > 1 ? "특수 장비는 또 사면 레벨 업 · Lv.100 이면 [강화]로 다음 장비로" : "산 장비는 바로 장착 · 빼려면 인벤토리 장비 탭";
   const pw = sc ? 170 : 0;
   txt(fitText(tip, f.cw - 48 - pw, 12), f.cx + 22, by + Math.floor((barH - 12) / 2), S.msgT > 0 ? SY.gold : SY.dim, 12, "left", SY.ink);
   if (sc) {
@@ -591,7 +595,7 @@ function drawFly(fly, now) {
 // 좁은 화면: 왼쪽 분류 + 목록 줄 (예전 상점)
 function drawShopList(vw, vh) {
   S.shopTab = fixTab(S.shopTab, shopTabs());
-  const cat = SHOP_TABS[S.shopTab];
+  const cat = shopCat(S.shopTab);
   S.shopStrip = null;                                                // (휴대폰 목록은 위아래 목록 + 쪽)
   const f = townFrame(vw, vh, cat.name, shopTabs().map((k) => ({ k, name: SHOP_TABS[k].name, icon: SHOP_TABS[k].icon, img: catIcon(SHOP_TABS[k].icon) })), shopTabs().indexOf(S.shopTab), "tab",
     "[ ] 건물 이동 · ←→ 분류 · ↑↓ 고르기 · Enter 구매 · Esc 닫기");
@@ -621,7 +625,7 @@ function drawShopList(vw, vh) {
     // 오른쪽 버튼: 구매(가격) / 장착(가진 것, 눌러서 바꿔 끼기) / 장착 중 / 잠김
     const bw = f.narrow ? 92 : 104, bh = Math.min(inner - 6, 48), bx = f.cx + f.cw - 6 - bw, by2 = ry + Math.floor((inner - bh) / 2);   // 가격(4,300원 · 120억원)이 안 잘리게
     const price = money(cost), on = owned && !it.lv && worn(id);
-    if (it.lv && lv >= LV_MAX) uiBtn(bx, by2, bw, bh, "최대", null, "steel", false, null);
+    if (it.lv && lv >= LV_MAX) { const nx = lvNext(id); if (nx) uiBtn(bx, by2, bw, bh, "강화 " + money(ITEMS[nx].cost), null, "gold", P.money >= ITEMS[nx].cost, "buy", id); else uiBtn(bx, by2, bw, bh, "최대", null, "steel", false, null); }
     else if (it.lv && owned) uiBtn(bx, by2, bw, bh, price, null, "go", !poor, "buy", id);   // 레벨 장비: 다음 레벨 값
     else if (on || (owned && EQUIP_FIXED[id])) uiBtn(bx, by2, bw, bh, "장착 중", null, "steel", false, null);
     else if (owned) uiBtn(bx, by2, bw, bh, "장착", null, "gold", true, "buy", id);
@@ -643,7 +647,7 @@ function drawShopList(vw, vh) {
   }
   if (!(S.msgT > 0)) {
     const it = ITEMS[cat.ids[Math.min(S.shopSel, len - 1)]];
-    const tip = it.cons ? "소모품은 여러 개 살 수 있어요 · 아래 슬롯(1~8)으로 사용" : cat.slot ? "한 칸에 하나만 껴요 · 산 장비는 바로 장착 · 가진 장비는 [장착]으로 바꿔 끼기" : cat.cats && cat.cats.length > 1 ? "특수 장비는 또 사면 레벨 업 · Lv.100 이면 다음 장비가 열려요" : cat.ids.length && !it.cons ? "산 장비는 바로 장착 · 빼려면 인벤토리 장비 탭" : "";
+    const tip = it.cons ? "소모품은 여러 개 살 수 있어요 · 아래 슬롯(1~8)으로 사용" : cat.slot ? "한 칸에 하나만 껴요 · 산 장비는 바로 장착 · 가진 장비는 [장착]으로 바꿔 끼기" : cat.cats && cat.cats.length > 1 ? "특수 장비는 또 사면 레벨 업 · Lv.100 이면 [강화]로 다음 장비로" : cat.ids.length && !it.cons ? "산 장비는 바로 장착 · 빼려면 인벤토리 장비 탭" : "";
     txt(fitText(tip, f.cw, 12), f.cx, f.noteY, SY.mute, 12);
   }
 }

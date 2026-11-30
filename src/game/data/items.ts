@@ -137,6 +137,8 @@ export const lvCost = (id, lv = itemLv(id)) => {
   const v = ITEMS[id].cost * Math.pow(LV_UP, lv), p = Math.pow(10, Math.max(2, Math.floor(Math.log10(v)) - 1));
   return Math.round(v / p) * p;
 };
+// 같은 줄의 다음 장비 (레벨 장비 Lv.100 → [강화]로 넘어갈 곳), 없으면 undefined
+export const lvNext = (id) => CATS.find((c) => c.ids.includes(id)).ids.find((k) => ITEMS[k].req === id);
 // 열렸나: 앞 장비가 레벨 장비면 Lv.100 이어야, 아니면 갖고만 있으면
 export const reqMet = (id) => { const r = ITEMS[id].req; return !r || (!!P.items[r] && (!ITEMS[r].lv || itemLv(r) >= LV_MAX)); };
 

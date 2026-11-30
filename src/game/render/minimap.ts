@@ -18,7 +18,7 @@ import { shopBtn, touch } from "../systems/input.ts";
 //   빈칸(판 굴·동굴)·지지대 = 밝은 길 색 / 그 밖의 막힌 칸(흙·광물·돌·암반)은 모두 지층 색을 어둡게 한 한 가지 색
 const MAP_RGB = (hex: string): number[] => { const h = hex.replace("#", ""); return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]; };
 const MAP_PACK = ([r, g, b]: number[]): number => ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;   // 리틀엔디언 RGBA
-export const MAP_UNSEEN = MAP_PACK([7, 7, 11]), MAP_SKY = MAP_PACK([106, 166, 224]), MAP_PATH = MAP_PACK([214, 196, 160]);
+export const MAP_UNSEEN = MAP_PACK([7, 7, 11]), MAP_SKY = MAP_PACK([122, 150, 172]), MAP_PATH = MAP_PACK([214, 196, 160]);
 export const MAP_CAVE = MAP_PACK([126, 154, 184]);               // 처음부터 비어 있던 자연 동굴 (판 굴과 구분: 푸른 회색)
 // 지층별 막힌 칸 색 두 톤(칸마다 섞어 결이 보이게) + 굴 벽 테두리(빈칸과 맞닿은 칸, 조금 밝게)
 const MAP_ROCK2 = LAYERS.map((L) => [0.55, 0.47].map((k) => MAP_PACK(MAP_RGB(L.base).map((v) => Math.round(v * k)))));

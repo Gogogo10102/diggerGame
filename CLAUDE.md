@@ -34,7 +34,7 @@ src/
     ui/     dom inventory overlay menu tune(움직임 조절판)
 public/assets/         게임 그림 PNG + manifest.json
 tests/                 harness.cjs(가짜 DOM/캔버스) smoke.cjs(테스트)
-tools/                 build-test-html.mjs  make-manifest.mjs  make-hires.py(+robot3d.py, mapart.py)  make-player.py  make-pixellab-tiles.py  make-pixellab-ores.py  make-icons.py(+pixicon.py)  make-drill-icons.py(+drillart/)  make-buildings.py  make-signs.py  make-ui-kit.py
+tools/                 build-test-html.mjs  make-manifest.mjs  make-sky.py  make-hires.py(+robot3d.py, mapart.py)  make-player.py  make-pixellab-tiles.py  make-pixellab-ores.py  make-icons.py(+pixicon.py)  make-drill-icons.py(+drillart/)  make-buildings.py  make-signs.py  make-ui-kit.py
 docs/                  plan.md decisions.md
 ```
 
@@ -125,6 +125,7 @@ docs/                  plan.md decisions.md
   **특수 = 레벨 장비**(items.ts `LV_MAX`·`itemLv`·`lvCost`·`reqMet`, 세이브 `player.lv`): 사면 Lv.1, 또 사면 레벨 업(값 = 산 값 × 1.04^Lv, 앞 두 자리), Lv.100 이면 같은 줄 다음 장비가 열림.
   세 줄: 골드(감정사 고글 → 시장 분석기 → 경매 계약서 → 황금 거래 허가증, 레벨당 +2/3/4/5%, **장비끼리 곱함**) · 행운(행운 안테나 → 클로버 수신탑 → 보석 행운탑, +1/2/3%, 1 넘으면 여러 개 `oreYield()`) · 연비(연비 개선기 → 냉각 코어 → 초전도 배선, 0.2%).
   늘 켜져 있음(끼고 빼기 없음). 카드 설명은 대충("골드 획득량 증가", `lvDesc`) + Lv 막대.
+  **기타 탭은 줄마다 지금 단계 한 장만**(2026-11-30, `shopIds`·`shopCat`): Lv.100 이면 [강화 · 가격] = 같은 줄 다음 장비(`lvNext`)를 삼(효과는 쌓임). 상점 코드는 `SHOP_TABS[i].ids` 대신 `shopCat(i).ids` 를 쓸 것.
   **용광로는 실제 시각 기준**(2026-11-29, `furnaceTick`): `furnace.at`(세이브에 들어감)부터 지난 시간 × 속도만큼 대기열을 한꺼번에 처리 → 다른 창·탭 숨김·게임 끔 동안에도 진행, 다시 켜면 밀린 만큼. main.ts 가 어느 창이든 매 프레임 `updateFurnace` 를 부름. 테스트의 게임 안 `Date.now` 는 가짜 시계(`run`·`wait(ms)`).
   **용광로 제련 성공률**(furnace.ts): 주괴 값 = 재료 × `BAR_MULT`(4), 대신 `BARS[k].rate`(구리 70% ~ 미스릴 40%) 확률로 성공, 실패면 재료만 날아감. 숙련(`furnace.skill`, `SKILL_COST`) = 돈 + 주괴로 +5%p씩(최대 95%, K 키·성공률 버튼).
   어림 계산 `python3 tools/econ-sim.py`(가장 싼 업그레이드부터 사는 플레이어가 몇 번 왕복에 무엇을 사는지). 콤보는 없앰.
@@ -144,13 +145,14 @@ docs/                  plan.md decisions.md
 - 마을 창(상점·제작·용광로·판매)은 `render/townUI.ts` 의 공용 틀 `townFrame(…, 분류목록, 고른분류, 분류동작)` 을 씁니다.
   "왼쪽 분류 → 오른쪽 목록(줄마다 버튼)" 흐름을 지켜 주세요. 상세 칸이 필요하면 `townFooter`.
 - **움직임 숫자 = `update.ts` 의 `MOVE`**(걷기 속도·출발/멈춤 시간·걷기 한 바퀴 거리·공중 조작·중력·로켓/추진). 출발·멈춤은 '최고 속도까지 걸리는 초'로 적음. 지금 값은 2026-11-25 조절판으로 고른 것(사람 속도 80·로봇 125, 중력 560 등).
-  점프 높이는 `JUMP_H`(약 1.5칸)로 고정 → 중력을 바꾸면 처음 속도 `jumpV()` 가 맞춰짐. 추진 가속은 적어도 중력 + `LIFT_MIN`(장비가 약해도 떠오름). 추진 중엔 땅에 붙어 있어도 로봇 점화 그림.
+  **점프는 없앰**(2026-11-30): ↑ 를 누르는 동안 백팩 로켓(땅에서도 바로 뜸, 로켓이 없으면 못 낢). 추진 가속은 적어도 중력 + `LIFT_MIN`(장비가 약해도 떠오름). 추진 중엔 땅에 붙어 있어도 로봇 점화 그림.
   **조절판**(`ui/tune.ts`): 주소 끝 `?tune` 또는 ` 키 → 슬라이더로 바로 바꿔 봄, 바꾼 값은 그 브라우저에만(조절판을 열 때만 적용), [값 복사]로 받아 `MOVE` 기본값에 확정.
   발소리·발먼지는 걷기 그림에서 발이 닿는 장(`STEP_AT`)에 맞춰 `footsteps()`, 로봇은 쿵 + 화면 아래로 살짝(`S.stepBumpT`, `MOVE.mShake`). 빠르게 가다 반대로 틀면 `skidDust()`.
 - **장비 칸**(2026-11-25): 곡괭이·로켓·드릴·탱크·화물·엔진·궤도·조명은 분류(`cat.slot` = 능력치 키)마다 **하나만** 끼고, 효과는 그 장비의 **고유 값**(items.ts, 예: 금 곡괭이 `pick: 1.6`)이 곧 능력치. 안 끼면 `SLOT_BASE`(stats.ts).
   낀 것 `P.eq[분류 icon] = id | ""`(세이브 `player.eq`, 기록 없는 칸은 가진 것 중 가장 높은 단계). 특수·제작 장비는 낀 값에 더하는 보너스, 하나씩 끼고 뺌(`P.off`).
   판단은 `worn(id)`·`slotItem(cat)`, 바꾸기는 `equipSlot(cat, id|null)`·`equipToggle(id)`, 새로 사면 `equipNew`. 상점 줄 버튼: 구매 → (가진 것) 장착 → 장착 중. 인벤토리 장비 칸을 눌러도 고름. 화물이 넘치면 작은 화물칸으로 못 바꿈. 로봇 본체는 대상 아님(`EQUIP_FIXED`).
   효과 글 `fxText(fx, slot)`: 장비 칸 값은 "곡괭이 채굴력 1.6", 보너스는 "+0.8"(판매가·행운·연비만 %).
+- **지상 배경 = 마을 건물 톤**(2026-11-30, sprites.ts `SKY`·`SKY_SPAN`·`HILLS`·`PINE`, draw.ts 하늘 구간): 건물 그림의 따뜻한 갈색·돌회색에 맞춰 해질녘 색. 하늘 띠는 **지평선(`surfY`)에서 위로** 크림 → 청회색으로 바뀜(`SKY_SPAN` 560px, 더 위는 맨 위 색) · 먼 산(슬레이트 청회색) · 가까운 언덕(탁한 올리브) + 능선 소나무 실루엣 · 지평선 안개 · 해 번짐. 해·구름 PNG 는 `tools/mapart.py` 의 `sun_img`·`cloud_img` 색을 바꾸고 `python3 tools/make-sky.py && npm run assets:manifest` (make-hires.py 는 타일까지 덮어써서 쓰지 말 것). 미니맵 하늘색 `MAP_SKY` 도 같이.
 - **효과음**: 새 동작을 넣으면 `sfx("이름")` 도 같이 (`core/sound.ts` 의 목록에서 고르거나 추가). 테스트 환경에선 소리 없이 지나감.
 
 ## 그림(에셋) 다루는 법
