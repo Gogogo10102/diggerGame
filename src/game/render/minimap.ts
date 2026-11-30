@@ -18,7 +18,7 @@ import { shopBtn, touch } from "../systems/input.ts";
 //   빈칸(판 굴·동굴)·지지대 = 밝은 길 색 / 그 밖의 막힌 칸(흙·광물·돌·암반)은 모두 지층 색을 어둡게 한 한 가지 색
 const MAP_RGB = (hex: string): number[] => { const h = hex.replace("#", ""); return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)]; };
 const MAP_PACK = ([r, g, b]: number[]): number => ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;   // 리틀엔디언 RGBA
-export const MAP_UNSEEN = MAP_PACK([7, 7, 11]), MAP_SKY = MAP_PACK([106, 166, 224]), MAP_PATH = MAP_PACK([214, 196, 160]);
+export const MAP_UNSEEN = MAP_PACK([7, 7, 11]), MAP_SKY = MAP_PACK([122, 150, 172]), MAP_PATH = MAP_PACK([214, 196, 160]);
 export const MAP_CAVE = MAP_PACK([126, 154, 184]);               // 처음부터 비어 있던 자연 동굴 (판 굴과 구분: 푸른 회색)
 // 지층별 막힌 칸 색 두 톤(칸마다 섞어 결이 보이게) + 굴 벽 테두리(빈칸과 맞닿은 칸, 조금 밝게)
 const MAP_ROCK2 = LAYERS.map((L) => [0.55, 0.47].map((k) => MAP_PACK(MAP_RGB(L.base).map((v) => Math.round(v * k)))));
@@ -89,7 +89,7 @@ export function drawMinimap(vw: number, vh: number, by: number) {
   if (S.state !== "play") return;
   const iw = MINI.tw * MINI.s, ih = MINI.th * MINI.s, pw = iw + 12, ph = ih + 12;
   let x = vw - 10 - 36 - 8 - pw, y = by;
-  if (x < 290) { y = Math.max(168, (S.hudBottom || 0) + 8); x = vw - 10 - 36 - 8 - pw; }                 // 좁은 화면: 왼쪽 위 상태 카드와 겹치지 않게 그 아래로
+  if (x < 290) { y = Math.max(136, (S.hudBottom || 0) + 8); x = vw - 10 - 36 - 8 - pw; }                 // 좁은 화면: 왼쪽 위 상태 카드와 겹치지 않게 그 아래로
   if (x < 10 || y + ph + 20 > vh - 120) return;                          // 너무 작은 화면이면 생략
   const pc = Math.floor(P.x / T), pr = Math.floor(P.y / T);
   const c0 = pc - (MINI.tw >> 1), r0 = pr - (MINI.th >> 1);

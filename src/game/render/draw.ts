@@ -2,7 +2,7 @@
 import "./util.ts";   // 실행 순서 보장: 바로 앞 모듈을 먼저 실행 (docs/decisions.md 참고)
 import { BLD_FX, GARAGE_FX, GARAGE_IMG, SIGN_IMG, fxText, plinthLow, plinthTop } from "../art/buildings.ts";
 import { FLAME, GLOW, itemIcon } from "../art/itemIcons.ts";
-import { CLOUDS, DIRT_VAR, ICON, ORE_SPR, ORE_HI_SPARK, ORE_FLECK_SPARK, ORE_FLECK_BOX, SKY, SPARK_ORES, backTiles, bedrock, cloudImg, cracks, decoFor, dirtTiles, oreIcon, getMiner, MINER_SZ, MINER_BOX, grassTiles, hardTiles, hv, sprite, stoneTiles, sunImg, chestTile, caveBack, caveTop, caveBot, wangTiles, wangBlock, treeImgs, dirtOver, DIRT_OVER, CHAR_IDS, gasTile, CAVE_BOT_BY_LAYER, CAVE_BOT_GLOW, ladderTile, PLAYER_IMG, PLAYER_ANIM, PLAYER_MINE_CELLS, PLAYER_MINE_DOWN_CELLS, ROCKET_CELLS, ROCKET_NOZZLE, playerCell, PGRIP, playerFrame, pickImg, mechFrame, MECH_IMG, MCX, MFT, MSZ, PSZ } from "../art/sprites.ts";
+import { CLOUDS, DIRT_VAR, ICON, ORE_SPR, ORE_HI_SPARK, ORE_FLECK_SPARK, ORE_FLECK_BOX, SKY, SKY_SPAN, HILLS, PINE, bgFull, bgFar, bgMid, bgSky, bgLoaded, SPARK_ORES, backTiles, bedrock, cloudImg, cracks, decoFor, dirtTiles, oreIcon, getMiner, MINER_SZ, MINER_BOX, grassTiles, hardTiles, hv, sprite, stoneTiles, sunImg, chestTile, caveBack, caveTop, caveBot, wangTiles, wangBlock, treeImgs, dirtOver, DIRT_OVER, CHAR_IDS, gasTile, CAVE_BOT_BY_LAYER, CAVE_BOT_GLOW, ladderTile, PLAYER_IMG, PLAYER_ANIM, PLAYER_MINE_CELLS, PLAYER_MINE_DOWN_CELLS, ROCKET_CELLS, ROCKET_NOZZLE, playerCell, PGRIP, playerFrame, pickImg, mechFrame, MECH_IMG, MCX, MFT, MSZ, PSZ } from "../art/sprites.ts";
 import { AS, B_CRAFT, B_FURN, B_SHOP, BUILD_COLS, H, HH, layerOf, LAYERS, MINE_COL, ORE_COL, ORE_ORDER, PX, SURF, T, TILE, W, cnum, won } from "../core/config.ts";
 import { P } from "../core/player.ts";
 import { S } from "../core/state.ts";
@@ -18,7 +18,7 @@ import { drawDrops } from "../systems/drops.ts";
 import { chunks, floatT, solidTile } from "../systems/floating.ts";
 import { BARS, furnaceImg, matHave, matIcon, matName } from "../systems/furnace.ts";
 import { STICK_R, U_, shopBtn, touch } from "../systems/input.ts";
-import { drawCraftModal, drawFurnaceModal, drawShopModal, fitText } from "./townUI.ts";
+import { drawCraftModal, drawFurnaceModal, drawShopModal, drawStorageModal, fitText } from "./townUI.ts";
 import { GARAGE, MOVE, PICK_SWING, TUT_STEPS, atGarage, atPad, garageLv, gasR, gases, onLadder } from "../systems/update.ts";
 import { drawMapModal, drawMinimap } from "./minimap.ts";
 import { SELL_KEYS, stashValue, unitPrice } from "../systems/town.ts";
@@ -241,6 +241,15 @@ export function getCam(vw, vh) {
   return { x: Math.round(x / 2) * 2, y: Math.round(y / 2) * 2 };     // 짝수 픽셀로 맞춰 확대해도 타일 사이에 틈이 안 생김
 }
 
+// 한 장 배경의 맨 윗줄 평균색 (그림 위쪽 빈 하늘을 이어 채우는 색). 그림이 바뀌면(크기가 달라지면) 다시 구함
+let _bgTop = { w: 0, h: 0, col: "#3f5a7c" };
+function bgTopColor(cv) {
+  if (_bgTop.w !== cv.width || _bgTop.h !== cv.height) {
+    _bgTop = { w: cv.width, h: cv.height, col: SKY[0] };
+    try { const d = cv.getContext("2d").getImageData(0, 0, cv.width, 1).data; let r = 0, g = 0, b = 0; for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; } const n = d.length / 4; _bgTop.col = "rgb(" + Math.round(r / n) + "," + Math.round(g / n) + "," + Math.round(b / n) + ")"; } catch (e) { /* 테스트 환경 */ }
+  }
+  return _bgTop.col;
+}
 export function draw() {
   const SW = cv.width, SH = cv.height;
   if (SW < 8 || SH < 8) return;                                  // 창이 0 크기일 때(숨김/로딩 중)는 그리지 않음
@@ -264,23 +273,66 @@ export function draw() {
   }
   const surfY = Math.floor(SURF * T - camY);
 
-  // 하늘
-  const bh = Math.ceil(vh / SKY.length);
-  for (let i = 0; i < SKY.length; i++) { ctx.fillStyle = SKY[i]; ctx.fillRect(0, i * bh, vw, bh); }
+  // 하늘: 지평선(surfY)에서 위로 올라갈수록 크림 → 청회색 띠 (해질녘, 마을 건물 그림의 따뜻한 톤)
+  // PixelLab 배경 띠: 가로로 이어 깔고(시차), 아랫변을 지평선에 맞춤
+  const strip = (img, k, dy = 0) => { const w = img.width, y = surfY - img.height + dy; for (let x = -(((camX * k) % w) + w) % w; x < vw; x += w) ctx.drawImage(img, Math.round(x), Math.round(y)); };
+  const full = surfY > 0 && bgLoaded(bgFull);
+  if (full) {                                                      // 한 장짜리 전체 배경: 위는 그림 맨 윗줄 색으로 채우고, 좌우 뒤집어 이어 깔음(이음매 없음)
+    ctx.fillStyle = bgTopColor(bgFull); ctx.fillRect(0, 0, vw, Math.min(vh, surfY));
+    const w = bgFull.width, y = Math.round(surfY - bgFull.height), off = ((camX * 0.05) % (w * 2) + w * 2) % (w * 2);
+    const k0 = Math.floor(off / w);
+    for (let x = -(off - k0 * w), k = k0; x < vw; x += w, k++) {
+      const flip = (k & 1) === 1;
+      if (flip) { ctx.save(); ctx.translate(Math.round(x) + w, y); ctx.scale(-1, 1); ctx.drawImage(bgFull, 0, 0); ctx.restore(); }
+      else ctx.drawImage(bgFull, Math.round(x), y);
+    }
+  } else if (surfY > 0 && bgLoaded(bgSky)) {                              // 하늘 그림: 맨 위 색으로 채우고 지평선 위에 그림을 얹음
+    ctx.fillStyle = SKY[0]; ctx.fillRect(0, 0, vw, Math.min(vh, surfY));
+    strip(bgSky, 0.02);
+  } else if (surfY > 0) {
+    ctx.fillStyle = SKY[0]; ctx.fillRect(0, 0, vw, Math.min(vh, surfY));
+    const nb = SKY.length, bh = Math.ceil(SKY_SPAN / nb);
+    for (let i = 0; i < nb - 1; i++) {                          // i = 0 이 지평선 바로 위
+      const y1 = surfY - i * bh, y0 = Math.max(0, y1 - bh);
+      if (y1 <= 0 || y0 >= vh) continue;
+      ctx.fillStyle = SKY[nb - 1 - i]; ctx.fillRect(0, y0, vw, Math.min(vh, y1) - y0);
+    }
+  }
   const sunY = 70 + Math.round(-camY * 0.1);
-  if (sunY + 64 < surfY) ctx.drawImage(sunImg, vw - 160, sunY, 64, 64);
-  if (surfY > 0) {                                               // 먼 산과 언덕(시차 스크롤)
-    for (const m of [{ k: 0.08, col: "#a9cfe9", top: "#7aa8d0", h: 78, f: 0.011, a: 1 }, { k: 0.18, col: "#86b9a4", top: "#5a8a74", h: 46, f: 0.018, a: 2.3 }]) {
+  if (!full && sunY + 64 < surfY) {                                       // 해 + 따뜻한 번짐 (2px 도트 동심원)
+    const sx = vw - 160 + 32, sy = sunY + 32;
+    for (const [r, a] of [[56, 0.07], [46, 0.09], [38, 0.12]]) { ctx.globalAlpha = a; ctx.fillStyle = "#ffd9a0"; ctx.fillRect(sx - r, sy - r + 8, r * 2, r * 2 - 16); ctx.fillRect(sx - r + 8, sy - r, r * 2 - 16, r * 2); }
+    ctx.globalAlpha = 1;
+    ctx.drawImage(sunImg, vw - 160, sunY, 64, 64);
+  }
+  if (full) { /* 전체 배경 그림이 산·언덕까지 포함 */ }
+  else if (surfY > 0 && (bgLoaded(bgFar) || bgLoaded(bgMid))) {          // PixelLab 산·언덕 그림이 있으면 그것으로
+    if (bgLoaded(bgFar)) strip(bgFar, HILLS[0].k);
+    if (bgLoaded(bgMid)) strip(bgMid, HILLS[1].k);
+  } else if (surfY > 0) {                                        // 먼 산과 언덕(시차 스크롤, 코드로 그린 대체 그림)
+    for (const m of HILLS) {
       for (let x = 0; x < vw; x += 4) {
         const wx = x + camX * m.k;
         const h = Math.round(m.h * (0.55 + 0.25 * Math.sin(wx * m.f + m.a) + 0.2 * Math.sin(wx * m.f * 2.7 + m.a * 1.9)) / 4) * 4;
         ctx.fillStyle = m.col; ctx.fillRect(x, surfY - h, 4, h);
         ctx.fillStyle = m.top; ctx.fillRect(x, surfY - h, 4, 4);                    // 능선 윤곽 (맵 스타일: 굵은 테)
+        if (m === HILLS[1]) {                                                        // 가까운 언덕 능선에 소나무 실루엣 (칸 위치로 정해짐)
+          const wc = Math.floor(wx / 4);
+          if (wc % 9 === 0 && hv(wc, 41) % 3 !== 0) {
+            const ph = 16 + (hv(wc, 43) % 3) * 8;                                    // 높이 16 · 24 · 32
+            for (let k = 0; k < ph; k += 4) { const w = 4 + (Math.round(k / ph * 12) & ~3); ctx.fillStyle = PINE.body; ctx.fillRect(x - (w >> 1), surfY - h - ph + k, w, 4); }   // 위는 뾰족, 아래로 갈수록 넓은 층
+            ctx.fillStyle = PINE.hi; ctx.fillRect(x - 2, surfY - h - ph, 4, 4);
+            ctx.fillStyle = PINE.body; ctx.fillRect(x - 2, surfY - h, 4, 4);                // 줄기
+          }
+        }
       }
     }
+    const g = ctx.createLinearGradient(0, surfY - 56, 0, surfY);   // 지평선 안개 (먼 산이 땅에 스며듦)
+    g.addColorStop(0, "rgba(226,207,166,0)"); g.addColorStop(1, "rgba(226,207,166,0.28)");
+    ctx.fillStyle = g; ctx.fillRect(0, Math.max(0, surfY - 56), vw, Math.min(56, surfY));
   }
   const span = vw + 240;
-  for (const c of CLOUDS) {
+  for (const c of full ? [] : CLOUDS) {
     const cx = (((c.x - camX * 0.25) % span) + span) % span - 120;
     const cy = c.y + Math.round(-camY * 0.2);
     if (cy + 8 * c.s < surfY) ctx.drawImage(cloudImg, Math.round(cx), cy, 20 * c.s, 8 * c.s);
@@ -766,7 +818,7 @@ export function draw() {
   if (S.state !== "title") drawHUD(SW, SH, depth);       // 타이틀 화면에선 HUD 를 숨겨 로고가 돋보이게
   drawStick();
   // 마을 창(상점·제작·용광로·판매): 큰 화면은 UI 배율(townScale)로 키워 그림 + 열 때 톡 떠오르고 닫을 때 살짝 가라앉으며 사라짐
-  const townOpen = S.state === "shop" || S.state === "craft" || S.state === "furnace", now = performance.now();
+  const townOpen = S.state === "store" || S.state === "shop" || S.state === "craft" || S.state === "furnace", now = performance.now();
   if (townOpen) {
     if (!S.townOpenT) S.townOpenT = now;
     S.townLast = S.state; S.townCloseT = 0;
@@ -784,6 +836,7 @@ export function draw() {
     ctx.setTransform(U * s, 0, 0, U * s, SW / 2 * (1 - s), SH / 2 * (1 - s) + oy);
     const keep = S.state;
     if (closing) S.state = S.townCloseState;                       // 닫히는 동안 마지막 창 모습 그대로 (탭 표시 등)
+    if (S.state === "store") drawStorageModal(SW / U, SH / U);
     if (S.state === "shop") drawShopModal(SW / U, SH / U);
     if (S.state === "craft") drawCraftModal(SW / U, SH / U);
     if (S.state === "furnace") drawFurnaceModal(SW / U, SH / U);
@@ -806,12 +859,18 @@ export function townScale(SW, SH) {
 // 소모품 단축 슬롯 (1~8 키 / 터치로 탭)
 // ---- 아래 가운데 막대 (마인크래프트처럼, 2026-11-28): 위 줄 = 화물 칸(광물이 칸마다 쌓임, 캐면 칸이 통 튀고 +n) · 아래 줄 = 단축 칸 9개(소모품, 1~9 키) ----
 //  hotLayout 은 그리기 전에도 쓰여서(도움말·안내 버튼 자리) 따로 계산
+// 아래 칸 크기 (설정, S.hotSize: 0 작게 · 1 보통(화면 폭에 맞춤) · 2 크게). 그림은 정수 배율만: 크게 = 2배(64), 폭이 모자라면 보통으로
+export const HOT_SIZE_NAME = ["작게", "보통", "크게"];
 export function hotLayout(vw, vh) {
-  const sz = vw < 420 ? 36 : vw < 560 ? 40 : 48, gap = vw < 560 ? 2 : 4, n = HOT.length, tw = n * sz + (n - 1) * gap;
-  const x0 = Math.floor((vw - tw) / 2), y0 = vh - 10 - sz;
-  const cs = sz - 8, cg = gap, per = Math.max(4, Math.floor((tw + cg) / (cs + cg)));    // 화물 칸: 단축 칸보다 조금 작게, 같은 폭에 한 줄
+  const auto = vw < 420 ? 36 : vw < 560 ? 40 : 48, gap = vw < 560 ? 2 : 4, n = HOT.length;
+  const lv0 = S.hotSize === 0 || S.hotSize === 2 ? S.hotSize : 1;
+  const lv = lv0 === 2 && n * 72 + (n - 1) * gap > vw - 8 ? 1 : lv0;
+  const sz = lv === 0 ? 32 : lv === 2 ? 72 : auto, isz = lv === 0 ? 24 : lv === 2 ? 64 : 32;
+  const cs = lv === 0 ? 28 : lv === 2 ? 72 : sz - 8, ci = lv === 0 ? 20 : lv === 2 ? 64 : Math.min(32, cs - 8);   // 화물 칸: 보통은 단축 칸보다 조금 작게
+  const tw = n * sz + (n - 1) * gap, x0 = Math.floor((vw - tw) / 2), y0 = vh - 10 - sz;
+  const cg = gap, per = Math.max(4, Math.floor((tw + cg) / (cs + cg)));                  // 같은 폭에 한 줄
   const cy = y0 - 6 - cs;
-  return { sz, gap, n, tw, x0, y0, cs, cg, per, cy, top: cy - 16 };
+  return { sz, isz, ci, gap, n, tw, x0, y0, cs, cg, per, cy, top: cy - 6 };
 }
 // 화물을 칸으로 나눔: 값 싼 것부터, 한 칸에 최대 cargoStack() 개 (마인크래프트처럼 넘치면 다음 칸)
 export function cargoCells() {
@@ -822,14 +881,12 @@ export function cargoCells() {
 export function drawHotbar(vw, vh) {
   S.hotBtns = []; S.hotLeft = 1e9;
   if (S.state !== "play") return;
-  const L = hotLayout(vw, vh), isz = 32;
+  const L = hotLayout(vw, vh), isz = L.isz;
   S.hotLeft = L.x0; S.hotTop = L.top;
   // 화물 칸 줄
   const cells = cargoCells(), slots = cargoSlots(), show = Math.min(slots, L.per), more = slots > L.per;
   const rowW = show * L.cs + (show - 1) * L.cg, rx = Math.floor((vw - rowW) / 2);
   const pop = S.cargoPop && S.cargoPop.t > 0 ? S.cargoPop : null, gain = S.cargoGain && S.cargoGain.t > 0 ? S.cargoGain : null;
-  setFont(12);
-  txt("화물 " + cargoUsed() + "/" + slots + "칸", rx, L.cy - 15, cargoFull() ? SY.red : SY.dim, 12, "left", SY.ink);
   for (let i = 0; i < show; i++) {
     const x = rx + i * (L.cs + L.cg), last = more && i === show - 1;
     const c = last ? null : cells[i];
@@ -839,8 +896,8 @@ export function drawHotbar(vw, vh) {
     ctx.fillStyle = c ? SY.body : SY.well; ctx.fillRect(x + 2, y + 2, L.cs - 4, L.cs - 4);
     ctx.fillStyle = c ? SY.hi : SY.wellDk; ctx.fillRect(x + 2, y + 2, L.cs - 4, 2);
     if (c) {
-      const is = Math.min(isz, L.cs - 8);
-      blit(oreIcon[c.id], x + ((L.cs - is) >> 1), y + 3, is, is);
+      const is = L.ci;
+      blit(oreIcon[c.id], x + ((L.cs - is) >> 1), y + (L.cs - is >> 1) - (L.cs - is > 8 ? 1 : 0), is, is);
       txt(cnum(c.n), x + L.cs - 3, y + L.cs - 14, c.n >= cargoStack() ? SY.y : "#fff", 12, "right", SY.ink);
     } else if (last) {
       const rest = cells.length - (show - 1);
@@ -864,7 +921,7 @@ export function drawHotbar(vw, vh) {
     ctx.fillStyle = cnt > 0 ? SY.body : SY.well; ctx.fillRect(x + 2, y0 + 2, sz - 4, sz - 4);
     ctx.fillStyle = cnt > 0 ? SY.hi : SY.wellDk; ctx.fillRect(x + 2, y0 + 2, sz - 4, 2);
     ctx.globalAlpha = cnt > 0 ? 1 : 0.35;
-    blit(ICON[id], x + ((sz - isz) >> 1), y0 + (sz === 48 ? 4 : 2), isz, isz);
+    blit(ICON[id], x + ((sz - isz) >> 1), y0 + (sz === 48 && isz === 32 ? 4 : isz === 32 ? 2 : (sz - isz) >> 1), isz, isz);
     ctx.globalAlpha = 1;
     txt(String(i + 1), x + 5, y0 + 3, SY.dim, 12);
     txt("x" + cnt, x + sz - 4, y0 + sz - 15, cnt > 0 ? "#fff" : SY.mute, 12, "right");
@@ -919,7 +976,8 @@ function drawOreBar(x, y, maxW, center) {
   return y + ph;
 }
 
-const HUD_DY = 32;                                                  // 왼쪽 위 상태 카드: 맨 위에 체력 줄이 생겨서 아래 줄들을 이만큼 내림
+const HUD_DY = 32;                                                  // 왼쪽 위 상태 카드: 맨 위에 체력 줄이 생겨서 아래 줄들을 이만큼 내림 (화물 칸 막대는 2026-11-30 없앰 → 아래 줄은 CARGO_DY 만큼 올림)
+const CARGO_DY = 32;
 // 큰 수는 "12.3만" 처럼 줄여서
 function hudMoney(n) { return n >= 100000 ? +(n / 10000).toFixed(n >= 1000000 ? 0 : 1) + "만원" : won(n); }
 // 칸 막대 + 왼쪽에 겹쳐 그린 아이콘 (번개 막대 모양)
@@ -948,29 +1006,28 @@ export function drawHUD(vw, vh, depth) {
   const fSeg = Math.ceil(fr * 12 - 1e-9);
   {                                                            // 상태 카드: 연료·화물·레벨 묶음 뒤에 숯색 판 (밝은 하늘·흙 위에서도 글자가 또렷하게)
     setFont(12);
-    const fl = Math.ceil(P.fuel) + "/" + Math.round(maxFuel()), cl = cargoUsed() + "/" + cargoSlots() + "칸", hl = Math.ceil(P.hp) + "/" + Math.round(maxHp());
+    const fl = Math.ceil(P.fuel) + "/" + Math.round(maxFuel()), hl = Math.ceil(P.hp) + "/" + Math.round(maxHp());
     const tl = fitText(titleName() || "칭호 없음", Math.max(40, (wide ? 300 : vw - 230) - 6), 12);
-    const w1 = 10 + 22 + 122 + 6 + Math.max(ctx.measureText(fl).width, ctx.measureText(cl).width, ctx.measureText(hl).width);
+    const w1 = 10 + 22 + 122 + 6 + Math.max(ctx.measureText(fl).width, ctx.measureText(hl).width);
     const w2 = 66 + 82 + 8 + ctx.measureText(tl).width;
-    plate(2, 2, Math.ceil(Math.max(w1, w2)) + 10, 100 + HUD_DY);
+    plate(2, 2, Math.ceil(Math.max(w1, w2)) + 10, 100 + HUD_DY - CARGO_DY);
   }
   {                                                            // 체력 (2026-11-28): 맨 위 줄. 1/4 아래면 깜빡
     const hr = Math.max(0, P.hp / maxHp()), hlow = hr < 0.25, hSeg = Math.ceil(hr * 12 - 1e-9);
     hudBar(10, 12, ICON.o2, 12, hlow && blink ? Math.max(0, hSeg - 1) : hSeg, "hp", Math.ceil(P.hp) + "/" + Math.round(maxHp()), hlow ? SY.red : "#fff");
   }
   hudBar(10, 12 + HUD_DY, ICON.fuel, 12, low && blink ? Math.max(0, fSeg - 1) : fSeg, low ? "low" : "fuel", Math.ceil(P.fuel) + "/" + Math.round(maxFuel()), low ? SY.red : "#fff");
-  const cc = cargoUsed(), cap = cargoSlots(), full = cargoFull();      // 화물 = 쓴 칸 / 전체 칸
-  hudBar(10, 44 + HUD_DY, ICON.crate, 12, Math.min(12, Math.ceil(cc / cap * 12 - 1e-9)), full && blink ? "low" : "cargo", cc + "/" + cap + "칸", full ? SY.red : "#fff");
+  // (화물 양은 아래 가운데 화물 칸 줄과 인벤토리에서 보므로 막대는 없앰)
   // 레벨 + 경험치 + 칭호
   const Lx = levelOf(S.acct ? S.acct.xp : 0);
-  plate(10, 74 + HUD_DY, 50, 24);
-  txt("Lv." + Lx.lv, 35, 80 + HUD_DY, SY.gold, 12, "center", SY.ink);
+  plate(10, 74 + HUD_DY - CARGO_DY, 50, 24);
+  txt("Lv." + Lx.lv, 35, 80 + HUD_DY - CARGO_DY, SY.gold, 12, "center", SY.ink);
   const xpN = 10, xpF = Lx.lv >= MAX_LV ? xpN : Math.floor(xpN * Lx.cur / Lx.need);
-  segBar(66, 78 + HUD_DY, xpN, xpF, "xp", 8, 14);
-  txt(fitText(titleName() || "칭호 없음", Math.max(40, (wide ? 300 : vw - 230) - 6), 12), 66 + xpN * 8 + 8, 79 + HUD_DY, titleName() ? SY.gold : SY.mute, 12, "left", SY.ink);
+  segBar(66, 78 + HUD_DY - CARGO_DY, xpN, xpF, "xp", 8, 14);
+  txt(fitText(titleName() || "칭호 없음", Math.max(40, (wide ? 300 : vw - 230) - 6), 12), 66 + xpN * 8 + 8, 79 + HUD_DY - CARGO_DY, titleName() ? SY.gold : SY.mute, 12, "left", SY.ink);
   // 돈 · 깊이: 넓은 화면은 위 가운데(깊이) · 오른쪽 위(돈), 좁은 화면은 왼쪽 줄 아래에
   // 돈은 바로 바뀌지 않고 0.4초쯤 걸쳐 굴러 올라감(팔거나 보물을 열 때 손맛). 늘어나는 동안 초록 + 동전이 통통
-  if (S.moneyShown === undefined || !Number.isFinite(S.moneyShown) || S.state !== "play" && S.state !== "shop" && S.state !== "craft" && S.state !== "furnace") S.moneyShown = P.money;
+  if (S.moneyShown === undefined || !Number.isFinite(S.moneyShown) || S.state !== "play" && S.state !== "store" && S.state !== "shop" && S.state !== "craft" && S.state !== "furnace") S.moneyShown = P.money;
   const mDiff = P.money - S.moneyShown;
   if (mDiff > 0) S.moneyUpT = performance.now();
   S.moneyShown = Math.abs(mDiff) < 1 ? P.money : S.moneyShown + Math.sign(mDiff) * Math.max(1, Math.abs(mDiff) * 0.12);
@@ -989,10 +1046,10 @@ export function drawHUD(vw, vh, depth) {
     plate(mx0, by0, mw, bs); blit(ICON.coin, mx0 + 8, by0 + 6 + coinBob, 32, 32);
     txt(mTxt, mx0 + mw - 10, by0 + 14, mCol, 16, "right");
   } else {
-    blit(ICON.coin, 10, 102 + HUD_DY + coinBob, 24, 24); txt(mTxt, 38, 106 + HUD_DY, mCol, 16, "left", SY.ink);
+    blit(ICON.coin, 10, 102 + HUD_DY - CARGO_DY + coinBob, 24, 24); txt(mTxt, 38, 106 + HUD_DY - CARGO_DY, mCol, 16, "left", SY.ink);
     setFont(16); const mw = Math.ceil(ctx.measureText(mTxt).width);
-    blit(ICON.depth, 38 + mw + 14, 106 + HUD_DY, 16, 16); txt(dTxt, 38 + mw + 34, 106 + HUD_DY, "#9fd8ff", 16, "left", SY.ink);
-    S.hudBottom = 126 + HUD_DY;                                     // 좁은 화면: 돈·깊이 줄 아래 (가진 광물은 아래 가운데 화물 칸 줄)
+    blit(ICON.depth, 38 + mw + 14, 106 + HUD_DY - CARGO_DY, 16, 16); txt(dTxt, 38 + mw + 34, 106 + HUD_DY - CARGO_DY, "#9fd8ff", 16, "left", SY.ink);
+    S.hudBottom = 126 + HUD_DY - CARGO_DY;                                     // 좁은 화면: 돈·깊이 줄 아래 (가진 광물은 아래 가운데 화물 칸 줄)
     S.bannerY = Math.max(S.hudBottom + 12, vh - 270);              // 좁은 화면: 캐릭터(화면 가운데) 아래 빈 곳, 도움말·슬롯 위
   }
 
@@ -1079,11 +1136,11 @@ export function drawHUD(vw, vh, depth) {
   let helpStr = S.usedTouch
     ? "드래그로 조작 · 아래 슬롯: 소모품 · 오른쪽 위: 가방/업적/메뉴"
     : P.mech ? "←→ 이동 · ↑ 추진 · ↓ 파기 · 1-8 소모품 · E 차고 · I 가방 · Q 업적 · M 지도 · H 도움말"
-    : "←→ 이동 · ↑ 점프/로켓 · ↓ 곡괭이 · 7 귀환서 · 8 산소 캔 · 1-6 소모품 · I 가방 · Q 업적 · M 지도 · H 도움말";
+    : "←→ 이동 · ↑ 로켓 · ↓ 곡괭이 · 7 귀환서 · 8 산소 캔 · 1-6 소모품 · I 가방 · Q 업적 · M 지도 · H 도움말";
   setFont(12);
   let helpW = Math.ceil(ctx.measureText(helpStr).width) + 32;
   if (helpW + (S.usedTouch ? 28 : 0) > vw - 24) {                 // 좁은 화면: 짧은 문구로 (예전엔 화면 밖으로 잘렸음)
-    helpStr = S.usedTouch ? "드래그 조작 · 아래 슬롯: 소모품" : P.mech ? "←→ 이동 · ↑ 추진 · ↓ 파기 · H 도움말" : "←→ · ↑ 점프/로켓 · ↓ 곡괭이 · H";
+    helpStr = S.usedTouch ? "드래그 조작 · 아래 슬롯: 소모품" : P.mech ? "←→ 이동 · ↑ 추진 · ↓ 파기 · H 도움말" : "←→ · ↑ 로켓 · ↓ 곡괭이 · H";
     helpW = Math.min(vw - 24 - (S.usedTouch ? 28 : 0), Math.ceil(ctx.measureText(helpStr).width) + 32);
   }
   const HL = hotLayout(vw, vh), barTop = S.state === "play" ? HL.top : vh - 10;
@@ -1226,7 +1283,7 @@ function drawTutorial(vw, wide) {
   if (k >= n && !flashing) return;
   const step = TUT_STEPS[flashing ? S.tutDone : k];
   if (!step) return;
-  const x = 10, y = wide ? 104 + HUD_DY : (S.hudBottom || 140) + 8;
+  const x = 10, y = wide ? 104 + HUD_DY - CARGO_DY : (S.hudBottom || 140) + 8;
   const w = wide ? 320 : Math.max(150, Math.min(320, (S.miniBtn ? S.miniBtn.x : vw - 60) - 18 - x));
   const lines = flashing ? ["잘했어요!"] : wrapText(S.usedTouch ? step.touch : step.key, w - 24, 12);
   const h = 30 + lines.length * 16 + 8;
@@ -1313,7 +1370,7 @@ export function drawTitle(vw, vh) {
   const ids = TITLE_ORES, gap = vw < 420 ? 36 : 44, rowW = ids.length * gap;
   const oy = vh - 92;
   ids.forEach((id, i) => blit(oreIcon[id], Math.floor((vw - rowW) / 2 + i * gap + (gap - 32) / 2), oy + Math.round(Math.sin(now * 2 + i * 0.7) * 2) * 2, 32, 32));
-  const help = S.usedTouch ? "화면 어디서나 드래그해서 조작" : "←→ 이동 · ↑ 점프/로켓 · ↓ 곡괭이 · E 건물 · I 가방 · M 지도";
+  const help = S.usedTouch ? "화면 어디서나 드래그해서 조작" : "←→ 이동 · ↑ 로켓 · ↓ 곡괭이 · E 건물 · I 가방 · M 지도";
   txt(help, vw / 2, vh - 40, "#9aa3c8", 12, "center");
 }
 

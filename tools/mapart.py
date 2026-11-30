@@ -231,7 +231,7 @@ def tuft_tiles():
 def sun_img():
     n = 32; yy, xx = np.mgrid[0:n, 0:n] + 0.5; img = np.zeros((n, n, 4))
     d = np.hypot(xx - 16, yy - 16)
-    img[d <= 15] = [*hx("#ffb02a"), 255]; img[d <= 14] = [*hx("#fff070"), 255]; img[d <= 10.5] = [*hx("#fffbd0"), 255]
+    img[d <= 15] = [*hx("#e8782a"), 255]; img[d <= 14] = [*hx("#ffc060"), 255]; img[d <= 10.5] = [*hx("#ffeab8"), 255]   # 해질녘 톤 (2026-11-30)
     return up2(img)
 
 def cloud_img():
@@ -239,8 +239,8 @@ def cloud_img():
     e = lambda cx, cy, rx, ry: ((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2 <= 1
     cl = e(20, 8.5, 9, 6.5) | e(10, 11, 6.5, 4.5) | e(30, 10.5, 7, 5) | e(22, 4.8, 5.5, 4.2)
     cl &= yy < 14.5
-    img = np.zeros((H, W, 4)); img[ring(cl, wrap=False)] = [*hx("#5a8ac8"), 255]
-    img[cl] = [255, 255, 255, 255]; img[cl & (yy > 11)] = [*hx("#d8ecff"), 255]
+    img = np.zeros((H, W, 4)); img[ring(cl, wrap=False)] = [*hx("#6a7690"), 255]          # 구름도 따뜻하게 (2026-11-30)
+    img[cl] = [*hx("#f8ecd4"), 255]; img[cl & (yy > 11)] = [*hx("#d8c4b0"), 255]
     return up2(img)
 
 # ---------------------------------------------------------------------

@@ -3,16 +3,17 @@ import "./draw.ts";   // 실행 순서 보장: 바로 앞 모듈을 먼저 실�
 import { CAT_IMG, FX_NAME, TAB_IMG, UIK, fxNum, fxText } from "../art/buildings.ts";
 import { itemIcon } from "../art/itemIcons.ts";
 import { ICON, oreIcon } from "../art/sprites.ts";
-import { TILE, won } from "../core/config.ts";
+import { TILE, cnum, won } from "../core/config.ts";
 import { P } from "../core/player.ts";
 import { S } from "../core/state.ts";
-import { EQUIP_FIXED, SLOT_OF, STAT, worn } from "../core/stats.ts";
-import { SHOP_TABS, craftTabs, fixTab, shopTabs } from "../data/consumables.ts";
-import { CATS, ITEMS, LV_MAX, itemLv, lvCost, reqMet } from "../data/items.ts";
+import { EQUIP_FIXED, SLOT_OF, STAT, cargoRoom, cargoSlots, cargoStack, cargoUsed, worn } from "../core/stats.ts";
+import { SHOP_TABS, craftTabs, fixTab, shopCat, shopTabs } from "../data/consumables.ts";
+import { CATS, ITEMS, LV_MAX, itemLv, lvCost, lvNext, reqMet } from "../data/items.ts";
 import { RECIPE_CATS } from "../data/recipes.ts";
 import { GLYPH, MT, SY, blit, btnPx, btnTxt, ctx, rivet, titleTxt, glyph, hazard, keycap, panel, pxBox, segBar, setFont, txt, well } from "./util.ts";
 import { BARS, BAR_KEYS, BAR_MULT, FURNACE_LV, ORE_PER_BAR, SKILL_COST, SKILL_STEP, barIcon, furnaceCan, matHave, matIcon, matName, smeltRate } from "../systems/furnace.ts";
 import { TOWN, shopBtn, townActive } from "../systems/input.ts";
+import { invCells } from "../ui/inventory.ts";
 import { ORDER_N, SELL_KEYS, SELL_ORES, ensureOrders, orderPay, orderRerollCost, stashValue, unitPrice } from "../systems/town.ts";
 
 // =====================================================================
@@ -351,7 +352,7 @@ const SHOP_CARDS = 4;
 export function drawShopModal(vw, vh) {
   if (!kitOn() || vw < 560) return drawShopList(vw, vh);             // vw 는 이미 UI 배율로 나눈 크기
   S.shopTab = fixTab(S.shopTab, shopTabs());
-  const cat = SHOP_TABS[S.shopTab], len = cat.ids.length;
+  const cat = shopCat(S.shopTab), len = cat.ids.length;
   const f = townFrame(vw, vh, cat.name, null, 0, null, "[ ] 건물 이동 · ←→ 분류 · ↑↓ 고르기 · 휠·끌기 옆으로 · Enter 구매·장착 · Esc 닫기");
   if (f.narrow) return;                                              // (townFrame 이 좁다고 판단하면 위에서 걸러짐)
   const low = f.short;
@@ -407,7 +408,7 @@ export function drawShopModal(vw, vh) {
       txt(fxNum(sl, v) + (better ? "  (+" + fxNum(sl, v - cur) + ")" : ""), mid, y, better ? SY.green : on ? SY.y : SY.txt, 16, "center", SY.ink);
       y += 22;
     } else if (it.lv) {                                              // 레벨 장비: 대충 어떤 효과인지 + 레벨 막대
-      txt(lvDesc(it), mid, y, SY.dim, 12, "center", SY.ink); y += 18;
+      txt(owned && lv >= LV_MAX && lvNext(id) ? "→ " + ITEMS[lvNext(id)].name : lvDesc(it), mid, y, owned && lv >= LV_MAX && lvNext(id) ? SY.gold : SY.dim, 12, "center", SY.ink); y += 18;   // Lv.100: 강화하면 넘어갈 장비
       if (owned) {
         txt("Lv." + lv + " / " + LV_MAX, mid, y, lv >= LV_MAX ? SY.y : SY.green, 16, "center", SY.ink); y += 22;
         const bw0 = cwid - 40;
@@ -426,7 +427,11 @@ export function drawShopModal(vw, vh) {
       const rq = ctx.measureText(reqText(it)).width <= cwid - 28 || it.req === "robot" ? reqText(it) : ITEMS[it.req].name + (ITEMS[it.req].lv ? " Lv." + LV_MAX : "");
       txt(fitText(rq, cwid - 28, 12), mid, y, SY.warn, 12, "center", SY.ink);
     }
-    if (it.lv && lv >= LV_MAX) uiBtn(bx, by, bw, bh, "최대 레벨", null, "steel", false, null);
+    if (it.lv && lv >= LV_MAX) {                                       // Lv.100: [강화] = 같은 줄의 다음 장비 (값 = 그 장비 가격)
+      const nx = lvNext(id);
+      if (nx) uiBtn(bx, by, bw, bh, "강화 " + money(ITEMS[nx].cost), null, "gold", P.money >= ITEMS[nx].cost, "buy", id);
+      else uiBtn(bx, by, bw, bh, "최대 레벨", null, "steel", false, null);
+    }
     else if (it.lv && owned) uiBtn(bx, by, bw, bh, price, null, "go", !poor, "buy", id);
     else if (on) uiBtn(bx, by, bw, bh, "장착 중", null, "steel", false, null);
     else if (owned) uiBtn(bx, by, bw, bh, "장착", null, "gold", true, "buy", id);
@@ -476,7 +481,7 @@ function shopEdge(x, y, h, dir) {
 function shopBar(f, cat, by, barH, sc) {
   kit("bar", f.cx, by, f.cw, barH);
   const selIt = cat.cons && ITEMS[cat.ids[S.shopSel]];
-  const tip = S.msgT > 0 ? S.msg : selIt ? selIt.name + " · " + selIt.desc : cat.slot ? "한 칸에 하나만 껴요 · 가진 장비는 [장착]으로 바꿔 끼기" : cat.cats.length > 1 ? "특수 장비는 또 사면 레벨 업 · Lv.100 이면 다음 장비가 열려요" : "산 장비는 바로 장착 · 빼려면 인벤토리 장비 탭";
+  const tip = S.msgT > 0 ? S.msg : selIt ? selIt.name + " · " + selIt.desc : cat.slot ? "한 칸에 하나만 껴요 · 가진 장비는 [장착]으로 바꿔 끼기" : cat.cats.length > 1 ? "특수 장비는 또 사면 레벨 업 · Lv.100 이면 [강화]로 다음 장비로" : "산 장비는 바로 장착 · 빼려면 인벤토리 장비 탭";
   const pw = sc ? 170 : 0;
   txt(fitText(tip, f.cw - 48 - pw, 12), f.cx + 22, by + Math.floor((barH - 12) / 2), S.msgT > 0 ? SY.gold : SY.dim, 12, "left", SY.ink);
   if (sc) {
@@ -590,7 +595,7 @@ function drawFly(fly, now) {
 // 좁은 화면: 왼쪽 분류 + 목록 줄 (예전 상점)
 function drawShopList(vw, vh) {
   S.shopTab = fixTab(S.shopTab, shopTabs());
-  const cat = SHOP_TABS[S.shopTab];
+  const cat = shopCat(S.shopTab);
   S.shopStrip = null;                                                // (휴대폰 목록은 위아래 목록 + 쪽)
   const f = townFrame(vw, vh, cat.name, shopTabs().map((k) => ({ k, name: SHOP_TABS[k].name, icon: SHOP_TABS[k].icon, img: catIcon(SHOP_TABS[k].icon) })), shopTabs().indexOf(S.shopTab), "tab",
     "[ ] 건물 이동 · ←→ 분류 · ↑↓ 고르기 · Enter 구매 · Esc 닫기");
@@ -620,7 +625,7 @@ function drawShopList(vw, vh) {
     // 오른쪽 버튼: 구매(가격) / 장착(가진 것, 눌러서 바꿔 끼기) / 장착 중 / 잠김
     const bw = f.narrow ? 92 : 104, bh = Math.min(inner - 6, 48), bx = f.cx + f.cw - 6 - bw, by2 = ry + Math.floor((inner - bh) / 2);   // 가격(4,300원 · 120억원)이 안 잘리게
     const price = money(cost), on = owned && !it.lv && worn(id);
-    if (it.lv && lv >= LV_MAX) uiBtn(bx, by2, bw, bh, "최대", null, "steel", false, null);
+    if (it.lv && lv >= LV_MAX) { const nx = lvNext(id); if (nx) uiBtn(bx, by2, bw, bh, "강화 " + money(ITEMS[nx].cost), null, "gold", P.money >= ITEMS[nx].cost, "buy", id); else uiBtn(bx, by2, bw, bh, "최대", null, "steel", false, null); }
     else if (it.lv && owned) uiBtn(bx, by2, bw, bh, price, null, "go", !poor, "buy", id);   // 레벨 장비: 다음 레벨 값
     else if (on || (owned && EQUIP_FIXED[id])) uiBtn(bx, by2, bw, bh, "장착 중", null, "steel", false, null);
     else if (owned) uiBtn(bx, by2, bw, bh, "장착", null, "gold", true, "buy", id);
@@ -642,7 +647,7 @@ function drawShopList(vw, vh) {
   }
   if (!(S.msgT > 0)) {
     const it = ITEMS[cat.ids[Math.min(S.shopSel, len - 1)]];
-    const tip = it.cons ? "소모품은 여러 개 살 수 있어요 · 아래 슬롯(1~8)으로 사용" : cat.slot ? "한 칸에 하나만 껴요 · 산 장비는 바로 장착 · 가진 장비는 [장착]으로 바꿔 끼기" : cat.cats && cat.cats.length > 1 ? "특수 장비는 또 사면 레벨 업 · Lv.100 이면 다음 장비가 열려요" : cat.ids.length && !it.cons ? "산 장비는 바로 장착 · 빼려면 인벤토리 장비 탭" : "";
+    const tip = it.cons ? "소모품은 여러 개 살 수 있어요 · 아래 슬롯(1~8)으로 사용" : cat.slot ? "한 칸에 하나만 껴요 · 산 장비는 바로 장착 · 가진 장비는 [장착]으로 바꿔 끼기" : cat.cats && cat.cats.length > 1 ? "특수 장비는 또 사면 레벨 업 · Lv.100 이면 [강화]로 다음 장비로" : cat.ids.length && !it.cons ? "산 장비는 바로 장착 · 빼려면 인벤토리 장비 탭" : "";
     txt(fitText(tip, f.cw, 12), f.cx, f.noteY, SY.mute, 12);
   }
 }
@@ -920,4 +925,83 @@ export function drawFurnaceModal(vw, vh) {
     uiBtn(f.cx + hw + gap, upY, hw, 42, sc ? "성공률 +5%" : "성공률 최고", sc ? fitText(money(sc.money) + " + " + BARS[sc.bar].name.replace(" 주괴", "") + " " + sc.n, hw - 24, 12) : null, sc ? "gold" : "steel", canK, sc ? "fskill" : null);
   } else uiBtn(bx, upY, upW, bh, upLabel, nx ? money(nx.cost) : null, "gold", !!nx && P.money >= nx.cost, nx ? "fup" : null);
   if (narrow && !(S.msgT > 0)) txt(fitText(note, f.cw, 12), f.cx, f.noteY, canSel > 0 && !full ? SY.dim : SY.warn, 12);
+}
+
+// ---------------------------------------------------------------------
+//  창고 (2026-11-30: HTML 창 → 마을 창 첫 탭. 다른 탭과 버튼 자리가 같음)
+//   위 = 일괄 버튼 · 가운데 = 화물 칸 | 창고 칸 (넘치면 ▲▼·휠로 밀기) · 아래 = 고른 칸 상세 + 버튼
+// ---------------------------------------------------------------------
+export function drawStorageModal(vw, vh) {
+  const f = townFrame(vw, vh, "창고", null, 0, null, "[ ] 건물 이동 · ←→↑↓ 고르기 · Enter 보관/꺼내기 · Space 팔기 · B 모두 보관 · F 창고 모두 팔기 · Esc 닫기");
+  const narrow = f.narrow, low = f.short && !narrow, gap = 8;
+  const cc = invCells("cargo"), sc = invCells("stash"), sel = S.stoSel;
+  const cargoVal = Object.keys(P.cargo).reduce((a, id) => a + TILE[id].value * P.cargo[id], 0) * STAT.sell;
+  // ---- 위: 일괄 버튼 ----
+  const bh = narrow || low ? 32 : 40, nb = 4, perRow = narrow ? 2 : 4, bw = Math.floor((f.cw - gap * (perRow - 1)) / perRow);
+  const top = [
+    [narrow ? "모두 보관" : "모두 보관 →", null, "go", cc.length > 0, "stoact", "keepall"],
+    [narrow ? "화물 팔기" : "화물 모두 팔기", narrow || low ? null : won(cargoVal), "gold", cc.length > 0, "stoact", "sellcargo"],
+    [narrow ? "창고 팔기" : "창고 모두 팔기", narrow || low ? null : won(stashValue()), "gold", sc.length > 0, "stoact", "sellstash"],
+    [narrow ? "채굴기" : "자동 채굴기", null, "plain", true, "stominer", null],
+  ];
+  top.forEach(([l, sub, kind, on, act, arg], i) => {                 // 좁은 화면은 2 x 2
+    const col = i % perRow, bx = f.cx + col * (bw + gap);
+    uiBtn(bx, f.cy + Math.floor(i / perRow) * (bh + 6), col === perRow - 1 ? f.cx + f.cw - bx : bw, bh, l, sub, kind, on, act, arg);
+  });
+  const topH = Math.ceil(nb / perRow) * bh + (Math.ceil(nb / perRow) - 1) * 6;
+  // ---- 가운데: 화물 | 창고 ----
+  const fh = narrow ? 100 : low ? 56 : 64;                            // 아래 상세 칸 높이
+  const y0 = f.cy + topH + 8, y1 = f.cy + f.ch - fh - 12, H = y1 - y0;
+  const cs = narrow ? 36 : low ? 32 : 44;
+  S.stoRects = {};
+  const panelAt = (side, x, y, w, h, cells, total, title) => {
+    kit("detail", x, y, w, h) || well(x, y, w, h);
+    txt(fitText(title, w - 110, 12), x + 18, y + 16, SY.dim, 12, "left", SY.ink);             // 판 테두리(리벳) 안쪽에
+    const gx = x + 16, gy = y + 36, gw = w - 32, gh = h - 36 - 16;
+    const cols = Math.max(1, Math.floor((gw + 4) / (cs + 4))), rows = Math.max(1, Math.floor((gh + 4) / (cs + 4)));
+    const n = Math.max(total, side === "stash" ? cols * rows : 0), allRows = Math.ceil(n / cols), max = Math.max(0, allRows - rows);
+    const sc0 = S.stoScroll || (S.stoScroll = { cargo: 0, stash: 0 });
+    if (S.stoFollow && sel && sel.side === side) {                    // 키로 고른 칸이 보이게 밀기
+      const k = cells.findIndex((c) => c.id === sel.id), r = k < 0 ? -1 : Math.floor(k / cols);
+      if (r >= 0 && r < sc0[side]) sc0[side] = r; else if (r >= sc0[side] + rows) sc0[side] = r - rows + 1;
+    }
+    sc0[side] = Math.max(0, Math.min(max, sc0[side] || 0));
+    S.stoRects[side] = { x, y, w, h, max };
+    if (max > 0) {                                                     // 칸이 넘칠 때만 ▲▼
+      uiBtn(x + w - 84, y + 10, 32, 24, "▲", null, "plain", sc0[side] > 0, "stoscr", { side, d: -1 });
+      uiBtn(x + w - 50, y + 10, 32, 24, "▼", null, "plain", sc0[side] < max, "stoscr", { side, d: 1 });
+    }
+    const gox = gx + Math.floor((gw - (cols * (cs + 4) - 4)) / 2);
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const k = (sc0[side] + r) * cols + c;
+      if (k >= n) continue;
+      const cx = gox + c * (cs + 4), cy = gy + r * (cs + 4), cell = cells[k];
+      kit("slot", cx, cy, cs, cs) || (ctx.fillStyle = SY.ink, ctx.fillRect(cx, cy, cs, cs), ctx.fillStyle = SY.wellDk, ctx.fillRect(cx + 2, cy + 2, cs - 4, cs - 4));
+      if (!cell) continue;
+      drawPx(oreIcon[cell.id], cx + 4, cy + 4, cs - 8);
+      txt(cnum(cell.n), cx + cs - 4, cy + cs - 15, cell.full ? SY.gold : "#fff", 12, "right", SY.ink);
+      if (sel && sel.side === side && sel.id === cell.id) { ctx.strokeStyle = SY.y; ctx.lineWidth = 2; ctx.strokeRect(cx + 1, cy + 1, cs - 2, cs - 2); }
+      shopBtn.push({ x: cx, y: cy, w: cs, h: cs, act: "stocell", arg: { side, id: cell.id } });
+    }
+  };
+  const ct = "화물 " + cargoUsed() + "/" + cargoSlots() + "칸 · 칸당 " + cnum(cargoStack()), st = "창고 · 칸 무제한";
+  if (narrow) {
+    const ph = Math.floor((H - gap) / 2);
+    panelAt("cargo", f.cx, y0, f.cw, ph, cc, Math.max(cargoSlots(), cc.length), ct);
+    panelAt("stash", f.cx, y0 + ph + gap, f.cw, H - ph - gap, sc, sc.length, st);
+  } else {
+    const pw = Math.floor((f.cw - gap) / 2);
+    panelAt("cargo", f.cx, y0, pw, H, cc, Math.max(cargoSlots(), cc.length), ct);
+    panelAt("stash", f.cx + pw + gap, y0, f.cw - pw - gap, H, sc, sc.length, st);
+  }
+  S.stoFollow = false;
+  // ---- 아래: 고른 칸 ----
+  const have = sel ? (sel.side === "cargo" ? P.cargo[sel.id] : P.stash[sel.id]) || 0 : 0;
+  if (sel && have > 0) {
+    const id = sel.id, unit = TILE[id].value * STAT.sell, cg = sel.side === "cargo";
+    const btns = cg
+      ? [{ label: "보관", kind: "go", on: true, act: "stoact", arg: "keep", w: 88 }, { label: "팔기", sub: won(unit * have), kind: "gold", on: true, act: "stoact", arg: "sellall", w: 120 }]
+      : [{ label: "꺼내기", kind: "plain", on: cargoRoom(id) > 0, act: "stoact", arg: "take", w: 88 }, { label: "1개 팔기", kind: "gold", on: true, act: "stoact", arg: "sell1", w: 96 }, { label: "모두 팔기", sub: won(unit * have), kind: "gold", on: true, act: "stoact", arg: "sellall", w: 120 }];
+    townFooter(f, fh, [[TILE[id].name + " · " + (cg ? "화물 " : "창고 ") + have.toLocaleString("ko-KR") + "개", "#fff", 16], ["개당 " + won(unit) + " · " + (cg ? "화물은 [보관]을 눌러야 창고로 가요" : "화물이 가득이면 꺼낼 수 없어요"), SY.dim, 12]], btns);
+  } else townFooter(f, fh, [["칸을 눌러 고르세요", SY.dim, 16], ["보관 · 꺼내기 · 팔기", SY.mute, 12]], []);
 }
