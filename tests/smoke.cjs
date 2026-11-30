@@ -1001,6 +1001,14 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   ok(t60.canvasTexts().includes("화물 0/" + t60.ev("cargoSlots()") + "칸"), "아래 가운데 화물 칸 줄: 쓴 칸 / 전체 칸");
   t60.ev("P.cargo = { 2: 7, 6: 12 }"); t60.run(1);
   ok(t60.canvasTexts().includes("7") && t60.canvasTexts().includes("12") && t60.canvasTexts().includes("화물 2/" + t60.ev("cargoSlots()") + "칸"), "화물 칸마다 광물 개수 (마인크래프트처럼)");
+  // PixelLab 배경 띠 (없으면 코드 언덕, 있으면 그 그림을 이어 깔음)
+  ok(!t60.ev("bgLoaded(bgFar) || bgLoaded(bgMid) || bgLoaded(bgSky)"), "배경 띠 그림이 없으면 코드로 그린 언덕");
+  t60.ev("for (const cv of [bgFar, bgMid, bgSky]) { cv.width = 96; cv.height = 48; }"); t60.run(3);
+  ok(t60.ev("bgLoaded(bgFar) && bgLoaded(bgMid) && bgLoaded(bgSky)"), "배경 띠 그림이 있으면 그것으로 그림 (오류 없이)");
+  t60.ev("for (const cv of [bgFar, bgMid, bgSky]) { cv.width = 1; cv.height = 1; }"); t60.run(1);
+  t60.ev("bgFull.width = 96; bgFull.height = 48; P.x += 5000"); t60.run(3);
+  ok(t60.ev("bgLoaded(bgFull)"), "한 장짜리 전체 배경(bg_full)이 있어도 오류 없이 (좌우 뒤집어 잇기)");
+  t60.ev("bgFull.width = 1; bgFull.height = 1"); t60.run(1);
   t60.ev("P.cargo = { 6: cargoStack() + 3 }"); t60.run(1);
   ok(t60.ev("cargoCells().map((c) => c.n).join()") === t60.ev("cargoStack()") + ",3", "한 칸이 차면 다음 칸으로 넘침");
   t60.ev("P.cargo = {}"); t60.run(1);
@@ -1253,7 +1261,7 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
 
   t60.ev("P.y = (SURF - 1) * T"); t60.run(1);
 
-  console.log("[40] 사람 광부 · 곡괭이 · 점프 · 사다리 · 백팩 로켓 · 차고");
+  console.log("[40] 사람 광부 · 곡괭이 · 백팩 로켓 · 사다리 · 백팩 로켓 · 차고");
   const t70 = boot(path, { w: 1000, h: 640 }); t70.run(5); await login(t70, "Human"); t70.run(10);
   const human = () => t70.ev("P.items = {}; P.mech = false; P.climbing = false; S.rocketOn = false; recalcStats()");
   human();
@@ -1265,11 +1273,14 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   const y0 = t70.ev("P.y"); let ymin = y0;
   t70.ev("keys.ArrowUp = true");
   for (let i = 0; i < 90; i++) { t70.run(1); ymin = Math.min(ymin, t70.ev("P.y")); }
-  const f0 = t70.ev("P.fuel");
-  t70.run(60);
-  ok(y0 - ymin > 64 && y0 - ymin < 128, "↑ 는 점프: 1~2칸 높이 (" + Math.round(y0 - ymin) + "px)");
-  ok(t70.ev("P.grounded") && Math.abs(t70.ev("P.y") - y0) < 2 && t70.ev("P.fuel") === f0, "계속 눌러도 날지 않고 다시 착지 · 연료 그대로");
+  ok(ymin > y0 - 2 && t70.ev("P.grounded") && t70.ev("P.fuel") === t70.ev("maxFuel()"), "점프 없음: 로켓이 없으면 ↑ 를 눌러도 안 뜸(연료 그대로)");
   t70.ev("keys.ArrowUp = false"); t70.run(2);
+  t70.ev("P.items.rocket0 = true; recalcStats()"); hroom(); t70.run(3);
+  const yr0 = t70.ev("P.y"), frk0 = t70.ev("P.fuel"); t70.ev("keys.ArrowUp = true"); t70.run(30);
+  ok(!t70.ev("P.grounded") && yr0 - t70.ev("P.y") > 8 && t70.ev("P.fuel") < frk0, "로켓이 있으면 땅에서 ↑ 를 누르는 즉시 뜸 · 연료 씀");
+  t70.ev("keys.ArrowUp = false"); t70.run(120);
+  ok(t70.ev("P.grounded") && !t70.ev("S.rocketOn"), "↑ 를 떼면 내려와 착지");
+  t70.ev("P.items = {}; recalcStats()");
   // 곡괭이: 연료가 없어도 캠, 단계가 오르면 빨라짐
   const pick0 = t70.ev("STAT.pick");
   t70.ev("P.money = 100000; buyItem('pick_iron')");
