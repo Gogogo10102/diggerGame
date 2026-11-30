@@ -21,7 +21,7 @@ export const MP = {
   roster: new Map<string, Mate>(),     // 방에 있는 다른 사람들(이름·색). 위치는 첫 상태를 받으면 REMOTE 에 생김
   err: "", sendT: 0, t0: 0,
 };
-const SEND_EVERY = 1 / 15;              // 상태를 초당 15번 보냄
+const SEND_EVERY = 1 / 30;              // 상태를 초당 30번 보냄 (끊겨 보이지 않게)
 const CONNECT_MS = 8000;
 
 // ---- 초대 링크: ?room=ABCD&srv=wss://주소 (방장이 친구에게 보냄) ----

@@ -1875,10 +1875,10 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   ok(t103.ev("MP.status") === "on" && t103.ev("MP.room") === "AB2C" && t103.ev("MP.host") && t103.ev("S.myName") === "철수" && t103.ev("S.myCol") === 1, "방이 열림: 내 이름·헬멧 색(1) 설정");
   t103.ev("MP.url = 'wss://example.trycloudflare.com'");
   ok(t103.ev("mpInviteUrl()").endsWith("?room=AB2C&srv=wss%3A%2F%2Fexample.trycloudflare.com"), "초대 링크에 방 코드와 서버 주소");
-  // 상태 보내기: 15Hz, 형식
+  // 상태 보내기: 30Hz, 형식
   s1.sent.length = 0; t103.run(30);
   const sts = s1.sent.filter((m) => m.t === "st");
-  ok(sts.length >= 5 && sts.length <= 12 && Math.abs(sts[0].x - t103.ev("P.x")) < 400 && ["idle", "walk", "fly", "rfly", "rfly_in", "mine", "mine_down", "climb", "takeoff"].includes(sts[0].a) && (sts[0].f === 1 || sts[0].f === -1), "내 상태를 초당 약 15번 보냄 (30프레임에 " + sts.length + "번)");
+  ok(sts.length >= 10 && sts.length <= 24 && Math.abs(sts[0].x - t103.ev("P.x")) < 400 && ["idle", "walk", "fly", "rfly", "rfly_in", "mine", "mine_down", "climb", "takeoff"].includes(sts[0].a) && (sts[0].f === 1 || sts[0].f === -1), "내 상태를 초당 약 30번 보냄 (30프레임에 " + sts.length + "번)");
   // 다른 사람 들어옴 → 첫 상태를 받으면 그 자리에 나타남 (이름 · 색 포함)
   s1._msg({ t: "join", id: "p2", name: "영희", col: 2 });
   ok(t103.ev("REMOTE.size") === 0 && t103.ev("msg").includes("영희님이 들어왔어요"), "들어왔다는 알림 (위치를 받기 전엔 그리지 않음)");
