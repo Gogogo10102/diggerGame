@@ -67,6 +67,7 @@ export function renderMenu(note) {
   bs.appendChild(mkBtn("캐릭터 정보 (장비·업적·통계)", () => renderInventory()));
   if (teleId()) bs.appendChild(mkBtn("텔레포터", () => renderTele(), "info"));
   if (Math.floor(P.y / T) >= SURF && P.dead <= 0) bs.appendChild(mkBtn("구조 요청 (지상으로)", renderRescue, "del"));
+  bs.appendChild(mkBtn("친구와 같이 하기", () => S.mpOpen && S.mpOpen(), "info"));   // 접속 창은 multi.ts (그쪽이 menu.ts 뒤라 S 로 부름)
   bs.appendChild(mkBtn("새 광산 찾기", renderNewMine));
   bs.appendChild(mkBtn("설정", () => renderSettings()));
   fsButton(bs, renderMenu);
