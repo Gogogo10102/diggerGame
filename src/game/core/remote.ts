@@ -19,6 +19,7 @@ export interface RemotePlayer {
   pack: boolean;        // 백팩 로켓 착장
   thrust: boolean;      // 로켓 분사 중
   seen: number;         // 마지막으로 소식을 받은 시각(ms)
+  vx: number; vy: number;   // 최근 받은 자리 변화로 어림한 속도(px/초) — 소식이 늦을 때 앞질러 그림
 }
 
 export const REMOTE = new Map<string, RemotePlayer>();
@@ -35,13 +36,14 @@ export function remoteSet(id: string, st: Partial<RemotePlayer>, now = Date.now(
   let r = REMOTE.get(id);
   if (!r) {
     if (REMOTE.size >= MAX_PLAYERS - 1) return null;
-    r = { id, name: "손님", col: 0, x: Number(st.x) || 0, y: Number(st.y) || 0, tx: Number(st.x) || 0, ty: Number(st.y) || 0, facing: 1, anim: "idle", i: 0, pack: false, thrust: false, seen: now };
+    r = { id, name: "손님", col: 0, x: Number(st.x) || 0, y: Number(st.y) || 0, tx: Number(st.x) || 0, ty: Number(st.y) || 0, facing: 1, anim: "idle", i: 0, pack: false, thrust: false, seen: now, vx: 0, vy: 0 };
     REMOTE.set(id, r);
   }
   if (st.name !== undefined) r.name = cleanNick(st.name);
   if (st.col !== undefined) r.col = cleanHelmet(st.col);
-  if (st.x !== undefined && Number.isFinite(st.x)) r.tx = st.x;
-  if (st.y !== undefined && Number.isFinite(st.y)) r.ty = st.y;
+  const dtS = (now - r.seen) / 1000;
+  if (st.x !== undefined && Number.isFinite(st.x)) { if (dtS > 0.02 && dtS < 0.5) r.vx = r.vx * 0.5 + ((st.x - r.tx) / dtS) * 0.5; else if (dtS >= 0.5) r.vx = 0; r.tx = st.x; }
+  if (st.y !== undefined && Number.isFinite(st.y)) { if (dtS > 0.02 && dtS < 0.5) r.vy = r.vy * 0.5 + ((st.y - r.ty) / dtS) * 0.5; else if (dtS >= 0.5) r.vy = 0; r.ty = st.y; }
   if (st.facing !== undefined) r.facing = st.facing < 0 ? -1 : 1;
   if (typeof st.anim === "string") r.anim = st.anim;
   if (st.i !== undefined && Number.isFinite(st.i)) r.i = st.i | 0;
@@ -54,10 +56,12 @@ export const remoteDrop = (id: string) => { REMOTE.delete(id); };
 export const remoteClear = () => { REMOTE.clear(); };
 
 // 받은 자리로 부드럽게 다가감. 너무 멀면(텔레포트·처음 들어옴) 바로 붙음.
-export function remoteStep(dt: number) {
-  const k = 1 - Math.exp(-Math.max(0, Math.min(dt, 0.1)) * 14);
+export function remoteStep(dt: number, now = Date.now()) {
+  const d = Math.max(0, Math.min(dt, 0.1)), k = 1 - Math.exp(-d * 10);
   for (const r of REMOTE.values()) {
     if (Math.abs(r.tx - r.x) + Math.abs(r.ty - r.y) > 600) { r.x = r.tx; r.y = r.ty; continue; }
-    r.x += (r.tx - r.x) * k; r.y += (r.ty - r.y) * k;
+    // 다음 소식이 늦으면 마지막 속도로 0.2초까지 앞질러 감(끊겨 보이지 않게). 그 뒤엔 멈춤
+    const age = Math.max(0, (now - r.seen) / 1000), ahead = age < 0.25 ? age : 0;
+    r.x += (r.tx + r.vx * ahead - r.x) * k; r.y += (r.ty + r.vy * ahead - r.y) * k;
   }
 }

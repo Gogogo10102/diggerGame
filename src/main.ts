@@ -7,6 +7,7 @@ import { draw } from "./game/render/draw.ts";
 import { update } from "./game/systems/update.ts";
 import { loadAssets } from "./game/art/assets.ts";
 import { updateFurnace } from "./game/systems/furnace.ts";
+import { mpTick } from "./game/ui/multi.ts";
 
 // =====================================================================
 //  메인 루프 (고정 스텝)
@@ -24,6 +25,7 @@ function loop(now) {
     S.accT = 0; S.animT += 1 / 60;
     if (S.msgT > 0) S.msgT -= 1 / 60;
   }
+  mpTick(dtr);                                               // 멀티플레이: 내 상태 보내기 (접속 중일 때만)
   updateFurnace(dtr);                                        // 재련은 실제 시각 기준이라 어느 창에서든 (탭을 숨겼다 돌아오면 밀린 만큼 한꺼번에)
   draw();
   requestAnimationFrame(loop);
