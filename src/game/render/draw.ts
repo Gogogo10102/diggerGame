@@ -4,6 +4,7 @@ import { BLD_FX, GARAGE_FX, GARAGE_IMG, SIGN_IMG, fxText, plinthLow, plinthTop }
 import { FLAME, GLOW, itemIcon } from "../art/itemIcons.ts";
 import { CLOUDS, DIRT_VAR, ICON, ORE_SPR, ORE_HI_SPARK, ORE_FLECK_SPARK, ORE_FLECK_BOX, SKY, SKY_SPAN, HILLS, PINE, bgFull, bgFar, bgMid, bgSky, bgLoaded, SPARK_ORES, backTiles, bedrock, cloudImg, cracks, decoFor, dirtTiles, oreIcon, getMiner, MINER_SZ, MINER_BOX, grassTiles, hardTiles, hv, sprite, stoneTiles, sunImg, chestTile, caveBack, caveTop, caveBot, wangTiles, wangBlock, treeImgs, dirtOver, DIRT_OVER, CHAR_IDS, gasTile, CAVE_BOT_BY_LAYER, CAVE_BOT_GLOW, ladderTile, PLAYER_IMG, PLAYER_ANIM, PLAYER_MINE_CELLS, PLAYER_MINE_DOWN_CELLS, ROCKET_CELLS, ROCKET_NOZZLE, playerCell, PGRIP, playerFrame, pickImg, mechFrame, MECH_IMG, MCX, MFT, MSZ, PSZ } from "../art/sprites.ts";
 import { AS, B_CRAFT, B_FURN, B_SHOP, BUILD_COLS, H, HH, layerOf, LAYERS, MINE_COL, ORE_COL, ORE_ORDER, PX, SURF, T, TILE, W, cnum, won } from "../core/config.ts";
+import { drawCombat, drawCombatHUD } from "./drawCombat.ts";
 import { P } from "../core/player.ts";
 import { S } from "../core/state.ts";
 import { HELMET_TAG, REMOTE, remoteStep } from "../core/remote.ts";
@@ -583,6 +584,9 @@ export function draw() {
     txt(String(Math.ceil(b.t)), px + T / 2, py - 16, "#ffd34d", 14, "center");
   }
 
+  // 몬스터 · 탄 · 위험 표시 (2026-12-02)
+  drawCombat(camX, camY, vw, vh);
+
   // 떨어진 광물
   drawDrops(camX, camY, vw, vh);
 
@@ -841,7 +845,7 @@ export function draw() {
     txt("구조 중...", SW / 2, SH / 2 + 14, "#fff", 14, "center");
   }
 
-  if (S.state !== "title") drawHUD(SW, SH, depth);       // 타이틀 화면에선 HUD 를 숨겨 로고가 돋보이게
+  if (S.state !== "title") { drawHUD(SW, SH, depth); drawCombatHUD(SW, SH); }       // 타이틀 화면에선 HUD 를 숨겨 로고가 돋보이게
   drawStick();
   // 마을 창(상점·제작·용광로·판매): 큰 화면은 UI 배율(townScale)로 키워 그림 + 열 때 톡 떠오르고 닫을 때 살짝 가라앉으며 사라짐
   const townOpen = S.state === "store" || S.state === "shop" || S.state === "craft" || S.state === "furnace", now = performance.now();

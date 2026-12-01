@@ -55,7 +55,7 @@ function hiss(a: AudioContext, kind: BiquadFilterType, f0: number, f1: number, d
 }
 
 // 같은 소리가 너무 촘촘히 겹치지 않게 하는 최소 간격(초)
-const SND_GAP: Record<string, number> = { hurt: 0.2, ignite: 0.25, shutter: 0.3, dig: 0.08, step: 0.07, thrust: 0.07, tick: 0.03, click: 0.04, pickup: 0.05, land: 0.12, warn: 0.5, error: 0.15 };
+const SND_GAP: Record<string, number> = { gun: 0.04, eshot: 0.1, mdie: 0.05, hurt: 0.2, ignite: 0.25, shutter: 0.3, dig: 0.08, step: 0.07, thrust: 0.07, tick: 0.03, click: 0.04, pickup: 0.05, land: 0.12, warn: 0.5, error: 0.15 };
 
 export type SfxOpt = { pitch?: number; vol?: number; hard?: boolean };
 export function sfx(name: string, o: SfxOpt = {}) {
@@ -106,6 +106,12 @@ export function sfx(name: string, o: SfxOpt = {}) {
       hiss(a, "bandpass", 400, 900, 0.6, 0.1 * v, 0, 0.5); break;
     case "levelup":
       [523, 659, 784, 1046].forEach((f, i) => beep(a, "square", f, f, 0.12, 0.07 * v, i * 0.07)); break;
+    case "gun":            // 내 무기 발사: 짧은 탁
+      hiss(a, "highpass", 1800, 900, 0.07, 0.35 * v); beep(a, "square", 520 * p, 160, 0.06, 0.12 * v); break;
+    case "eshot":          // 적이 쏨
+      beep(a, "sawtooth", 300 * p, 140, 0.15, 0.1 * v); break;
+    case "mdie":           // 몬스터 쓰러짐
+      beep(a, "triangle", 420 * p, 90, 0.2, 0.2 * v); hiss(a, "bandpass", 900, 300, 0.2, 0.15 * v); break;
     case "boom":           // 폭발
       hiss(a, "lowpass", 1800, 90, 0.7, 0.9 * v); beep(a, "sine", 80, 30, 0.55, 0.6 * v); break;
     case "rumble":         // 천장 붕괴 · 흙더미 떨어짐

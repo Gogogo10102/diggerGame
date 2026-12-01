@@ -420,7 +420,7 @@ export function update(dt) {
   if (dir !== 0) P.facing = dir;
   // 사람은 로봇보다 조금 느리고(궤도 강화 없음), 로봇은 궤도 단계만큼 빨라짐
   //  출발은 accT 초, 멈춤·방향 바꾸기는 stopT 초에 걸쳐 (곧바로 최고 속도가 되지 않게). 공중은 airCtl 배
-  const spd = (P.mech ? MOVE.mSpeed * STAT.speed : MOVE.hSpeed) * PX, target = dir * spd;
+  const spd = (P.mech ? MOVE.mSpeed * STAT.speed : MOVE.hSpeed) * PX * (S.slowT > 0 ? 0.55 : 1), target = dir * spd;   // 거미줄·진흙에 맞으면 느려짐
   const braking = dir === 0 || (P.vx !== 0 && Math.sign(P.vx) !== dir);
   const accT = braking ? (P.mech ? MOVE.mStopT : MOVE.hStopT) : (P.mech ? MOVE.mAccT : MOVE.hAccT);
   const acc = spd / Math.max(0.02, accT) * (P.grounded ? 1 : MOVE.airCtl) * dt;

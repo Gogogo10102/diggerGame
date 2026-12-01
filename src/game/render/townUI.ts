@@ -3,12 +3,12 @@ import "./draw.ts";   // 실행 순서 보장: 바로 앞 모듈을 먼저 실�
 import { CAT_IMG, FX_NAME, TAB_IMG, UIK, fxNum, fxText } from "../art/buildings.ts";
 import { itemIcon } from "../art/itemIcons.ts";
 import { ICON, oreIcon } from "../art/sprites.ts";
-import { TILE, cnum, won } from "../core/config.ts";
+import { LAYERS, TILE, cnum, won } from "../core/config.ts";
 import { P } from "../core/player.ts";
 import { S } from "../core/state.ts";
 import { EQUIP_FIXED, SLOT_OF, STAT, cargoRoom, cargoSlots, cargoStack, cargoUsed, worn } from "../core/stats.ts";
 import { SHOP_TABS, craftTabs, fixTab, shopCat, shopTabs } from "../data/consumables.ts";
-import { CATS, ITEMS, LV_MAX, itemLv, lvCost, lvNext, reqMet } from "../data/items.ts";
+import { CATS, GUN_LV_MAX, ITEMS, LV_MAX, gunMult, gunUpCost, itemLv, lvCost, lvNext, reqMet } from "../data/items.ts";
 import { RECIPE_CATS } from "../data/recipes.ts";
 import { GLYPH, MT, SY, blit, btnPx, btnTxt, ctx, rivet, titleTxt, glyph, hazard, keycap, panel, pxBox, segBar, setFont, txt, well } from "./util.ts";
 import { BARS, BAR_KEYS, BAR_MULT, FURNACE_LV, ORE_PER_BAR, SKILL_COST, SKILL_STEP, barIcon, furnaceCan, matHave, matIcon, matName, smeltRate } from "../systems/furnace.ts";
@@ -403,7 +403,7 @@ export function drawShopModal(vw, vh) {
     y += 22;
     const sl = SLOT_OF[id] ? SLOT_OF[id].slot : null;               // 이 아이템의 장비 칸 (기타 탭은 조명·특수가 섞여 있어서 아이템마다)
     if (sl) {                                                        // 장비 칸: 능력치 이름 + 값 (지금보다 좋으면 초록 + 차이)
-      const v = it.fx[sl], cur = STAT[sl], better = !on && v > cur + 1e-9;
+      const v = sl === "gun" ? it.fx[sl] * gunMult((P.gunLv || {})[id]) : it.fx[sl], cur = STAT[sl], better = !on && v > cur + 1e-9;
       if (!low) { txt(FX_NAME[sl], mid, y, SY.dim, 12, "center", SY.ink); y += 18; }
       txt(fxNum(sl, v) + (better ? "  (+" + fxNum(sl, v - cur) + ")" : ""), mid, y, better ? SY.green : on ? SY.y : SY.txt, 16, "center", SY.ink);
       y += 22;
@@ -424,7 +424,7 @@ export function drawShopModal(vw, vh) {
     const bh = low ? 36 : 44, bx = x + 16, bw = cwid - 32, by = top + ch - bh - (low ? 12 : 16), price = money(cost);
     if (locked && y + 14 <= by - 4) {                                  // 자리가 있을 때만 · 길면 '필요:' 를 빼고 (감정사 고글 Lv.100)
       setFont(12);
-      const rq = ctx.measureText(reqText(it)).width <= cwid - 28 || it.req === "robot" ? reqText(it) : ITEMS[it.req].name + (ITEMS[it.req].lv ? " Lv." + LV_MAX : "");
+      const rq = ctx.measureText(reqText(it)).width <= cwid - 28 || it.req === "robot" || !it.req ? reqText(it) : ITEMS[it.req].name + (ITEMS[it.req].lv ? " Lv." + LV_MAX : "");
       txt(fitText(rq, cwid - 28, 12), mid, y, SY.warn, 12, "center", SY.ink);
     }
     if (it.lv && lv >= LV_MAX) {                                       // Lv.100: [강화] = 같은 줄의 다음 장비 (값 = 그 장비 가격)
@@ -433,6 +433,7 @@ export function drawShopModal(vw, vh) {
       else uiBtn(bx, by, bw, bh, "최대 레벨", null, "steel", false, null);
     }
     else if (it.lv && owned) uiBtn(bx, by, bw, bh, price, null, "go", !poor, "buy", id);
+    else if (on && it.gun) { const gl = (P.gunLv && P.gunLv[id]) || 1; if (gl >= GUN_LV_MAX) uiBtn(bx, by, bw, bh, "최대 강화", null, "steel", false, null); else uiBtn(bx, by, bw, bh, "강화 " + money(gunUpCost(id, gl)), null, "go", P.money >= gunUpCost(id, gl), "buy", id); }
     else if (on) uiBtn(bx, by, bw, bh, "장착 중", null, "steel", false, null);
     else if (owned) uiBtn(bx, by, bw, bh, "장착", null, "gold", true, "buy", id);
     else uiBtn(bx, by, bw, bh, price, null, "go", !locked && !poor, "buy", id);
@@ -451,7 +452,10 @@ export function drawShopModal(vw, vh) {
 // 상점 분류 아이콘: PixelLab 그림(ui/tab)이 있으면 그것, 없으면 예전 아이콘
 const catIcon = (k) => (CAT_IMG[k] && CAT_IMG[k].width > 1 ? CAT_IMG[k] : ICON[k] || ICON.coin);
 // 잠긴 상품의 안내: 로봇 장비는 로봇을 차고에서 사야 해서 그렇게 알려 줌
-const reqText = (it) => (it.req === "robot" ? "필요: 로봇 (차고에서 구매)" : "필요: " + ITEMS[it.req].name + (ITEMS[it.req].lv ? " Lv." + LV_MAX : ""));
+const priceOf = (it) => (it.powder ? "화약 " + it.powder : money(it.cost));          // 폭탄은 화약 조각으로만
+const canPay = (it) => (it.powder ? (P.powder || 0) >= it.powder : P.money >= it.cost);
+const needText = (it) => { const n = it.need, a = []; if ((P.year || 1) < n.year) a.push(n.year + "년차"); if (n.bp >= 0 && !(P.bp && P.bp[n.bp])) a.push(LAYERS[n.bp].name + " 보스 설계도"); return "필요: " + a.join(" · "); };
+const reqText = (it) => (it.need && !it.req ? needText(it) : it.req === "robot" ? "필요: 로봇 (차고에서 구매)" : "필요: " + ITEMS[it.req].name + (ITEMS[it.req].lv ? " Lv." + LV_MAX : ""));
 // 레벨 장비 설명은 대충 (숫자 없이)
 const lvDesc = (it) => (it.fx.sell ? "골드 획득량 증가" : it.fx.lucky ? "행운 증가" : it.fx.eff ? "연비 개선" : "");
 // 상점 가로 스크롤: S.shopScroll = 목표(카드 번호, 정수) · S.shopScrollV = 지금 그리는 자리(부드럽게 따라감)
@@ -511,7 +515,7 @@ function shopConsGrid(f, cat, top, ch, low) {
   S.shopFly = fly;
   ids.forEach((id, i) => {
     const it = ITEMS[id], x = f.cx + (i % cols) * (tw + gap), y = top + Math.floor(i / cols) * (th + gap), mid = x + Math.floor(tw / 2);
-    const sel = i === S.shopSel, poor = P.money < it.cost;
+    const sel = i === S.shopSel, poor = !canPay(it);
     kit("detail", x, y, tw, th);
     if (sel) { ctx.fillStyle = SY.y; ctx.fillRect(x, y, tw, 2); ctx.fillRect(x, y + th - 2, tw, 2); ctx.fillRect(x, y, 2, th); ctx.fillRect(x + tw - 2, y, 2, th); }
     if (flat) {                                                      // 줄: [아이콘] 이름 ··· [가격]
@@ -523,7 +527,7 @@ function shopConsGrid(f, cat, top, ch, low) {
       setFont(16);
       const nsz = ctx.measureText(it.name).width <= nw ? 16 : 12;
       txt(fitText(it.name, nw, nsz), nx, y + Math.floor((th - nsz) / 2) - 1, SY.txt, nsz, "left", SY.ink);
-      uiBtn(bx, y + Math.floor((th - bh) / 2), bw, bh, money(it.cost), null, "go", !poor, "buy", id);
+      uiBtn(bx, y + Math.floor((th - bh) / 2), bw, bh, priceOf(it), null, "go", !poor, "buy", id);
       shopBtn.push({ x, y, w: bx - x - 2, h: th, act: "sel", i });
       return;
     }
@@ -536,7 +540,7 @@ function shopConsGrid(f, cat, top, ch, low) {
     txt(fitText(it.name, tw - (nsz === 12 ? 2 : 8), nsz), mid, sy + ss + 6 + (nsz === 12 ? 2 : 0), SY.txt, nsz, "center", SY.ink);
     const room = th - (ss + 26) - pad * 2;
     const bh = room >= 44 ? 40 : Math.max(28, Math.min(36, room - 4)), by = y + th - bh - pad;
-    uiBtn(x + 10, by, tw - 20, bh, money(it.cost), null, "go", !poor, "buy", id);
+    uiBtn(x + 10, by, tw - 20, bh, priceOf(it), null, "go", !poor, "buy", id);
     shopBtn.push({ x, y, w: tw, h: by - y - 2, act: "sel", i });
   });
   bagPanel(ids, f.cx + lw + gap * 2, top, bagW, ch, now, fly, true);
@@ -616,7 +620,7 @@ function drawShopList(vw, vh) {
     const owned = !it.cons && !!P.items[id];
     const locked = !it.cons && !owned && !reqMet(id), lv = it.lv ? itemLv(id) : 0;
     const cost = it.lv && owned ? lvCost(id, lv) : it.cost;
-    const poor = (!owned || it.lv) && !locked && P.money < cost;
+    const poor = it.powder ? !canPay(it) : (!owned || it.lv) && !locked && P.money < cost;
     townRow(f.cx, ry, f.cw, inner, i === S.shopSel, k);
     let lx = f.cx + 6;
     const ib = inner >= 44 ? Math.min(52, inner - 4) : 36 <= inner ? 36 : inner - 4;   // 줄이 높으면 아이콘도 크게 (드릴 그림이 가로로 길어서)
@@ -624,9 +628,10 @@ function drawShopList(vw, vh) {
     if (it.cons) consAt[id] = { x: lx + 4, y: ry + Math.floor((inner - ib) / 2) + 4, s: ib - 8 };
     // 오른쪽 버튼: 구매(가격) / 장착(가진 것, 눌러서 바꿔 끼기) / 장착 중 / 잠김
     const bw = f.narrow ? 92 : 104, bh = Math.min(inner - 6, 48), bx = f.cx + f.cw - 6 - bw, by2 = ry + Math.floor((inner - bh) / 2);   // 가격(4,300원 · 120억원)이 안 잘리게
-    const price = money(cost), on = owned && !it.lv && worn(id);
+    const price = it.powder ? priceOf(it) : money(cost), on = owned && !it.lv && worn(id);
     if (it.lv && lv >= LV_MAX) { const nx = lvNext(id); if (nx) uiBtn(bx, by2, bw, bh, "강화 " + money(ITEMS[nx].cost), null, "gold", P.money >= ITEMS[nx].cost, "buy", id); else uiBtn(bx, by2, bw, bh, "최대", null, "steel", false, null); }
     else if (it.lv && owned) uiBtn(bx, by2, bw, bh, price, null, "go", !poor, "buy", id);   // 레벨 장비: 다음 레벨 값
+    else if (on && it.gun) { const gl = (P.gunLv && P.gunLv[id]) || 1; if (gl >= GUN_LV_MAX) uiBtn(bx, by2, bw, bh, "최대 강화", null, "steel", false, null); else uiBtn(bx, by2, bw, bh, "강화 " + money(gunUpCost(id, gl)), null, "go", P.money >= gunUpCost(id, gl), "buy", id); }
     else if (on || (owned && EQUIP_FIXED[id])) uiBtn(bx, by2, bw, bh, "장착 중", null, "steel", false, null);
     else if (owned) uiBtn(bx, by2, bw, bh, "장착", null, "gold", true, "buy", id);
     else uiBtn(bx, by2, bw, bh, price, null, "go", !locked && !poor, "buy", id);   // 가격만 (구매·잠김 글자 없이)

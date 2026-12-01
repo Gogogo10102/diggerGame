@@ -5,6 +5,7 @@ import "./game/ui/tune.ts";   // 실행 순서 보장: 바로 앞 모듈을 먼�
 import { S } from "./game/core/state.ts";
 import { draw } from "./game/render/draw.ts";
 import { update } from "./game/systems/update.ts";
+import { updateCombat } from "./game/systems/combat.ts";
 import { loadAssets } from "./game/art/assets.ts";
 import { updateFurnace } from "./game/systems/furnace.ts";
 import { mpTick } from "./game/ui/multi.ts";
@@ -20,7 +21,7 @@ function loop(now) {
   S.last = now;
   if (S.saveFlash > 0) S.saveFlash -= dtr;
   if (S.state === "play") {
-    while (S.accT >= STEP) { update(STEP); S.accT -= STEP; }
+    while (S.accT >= STEP) { update(STEP); updateCombat(STEP); S.accT -= STEP; }
   } else {
     S.accT = 0; S.animT += 1 / 60;
     if (S.msgT > 0) S.msgT -= 1 / 60;

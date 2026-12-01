@@ -82,6 +82,9 @@ docs/                  plan.md decisions.md
    빈칸은 두 종류: `natAir`(처음부터 빈 자연 동굴) / `dugAir`(플레이어가 판 칸). 떠 있는 흙 낙하는 판 칸 기준으로만 계산합니다(지반 붕괴는 없앰).
    테스트에서 굴을 직접 만들 때는 `WGEN.caveOff = true` 로 자연 동굴을 끈 월드를 씁니다(tests 의 login 이 기본으로 끔).
 
+- **동굴 탐험(2026-12-02)**: `world.ts` 의 `planCaves`(WGEN.plan)가 길·바위 띠·세로 굴·보스 방·몬스터 자리를 시드로 설계, `systems/combat.ts`(몬스터·자동 사격·보스·전리품)가 `main.ts` 에서 `update` 바로 뒤에 `updateCombat` 로 불림, 그리기는 `render/drawCombat.ts`(사슬 밖).
+  테스트는 `WGEN.caveOff = true`(옛 무작위 동굴)가 기본이라 새 설계를 볼 때는 `WGEN.caveOff = false; genWorld(seed)` (tests [106]~[109]). 새 파일 combat·drawCombat 은 아직 `@ts-nocheck`(지워 나갈 것).
+
 ## 글꼴 · UI 규칙
 - **글꼴 파일은 게임에 같이 올림**(`public/assets/fonts`: neodgm.woff2 · Galmuri11.woff2 + 라이선스, 2026-11-27). util.ts 가 FontFace 로 불러옴(CDN 안 씀 → 막힌 곳·테스트 화면에서도 같은 모양).
 - **돈은 원**: `won(n)`(config.ts) → "9만 5천원" · "9만 8,089원" · "4,200원". `$` 쓰지 않기.

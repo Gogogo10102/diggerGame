@@ -65,7 +65,7 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   inp2.value = "Second";
   await t.click("계정 만들기");
   ok(t.ev("acct.name") === "Second" && t.ev("state") === "play", "두 번째 계정 생성");
-  ok(t.ev("P.money") === 0 && JSON.stringify(Object.keys(t.ev("P.items"))) === "[\"rocket0\"]", "새 계정은 돈 0 · 아이템은 낡은 백팩 로켓만");
+  ok(t.ev("P.money") === 0 && JSON.stringify(Object.keys(t.ev("P.items")).sort()) === "[\"gun0\",\"rocket0\"]", "새 계정은 돈 0 · 아이템은 낡은 백팩 로켓 + 권총만");
   ok(t.ev("STAT.drill") === 1, "새 계정 능력치 초기화");
   const hashB = worldHash(t);
   ok(hashA !== hashB, "계정마다 월드가 다름");
@@ -316,17 +316,17 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
 
   console.log("[15] 상점 2쪽 + 소모품 구매");
   const t9 = boot(path); t9.run(5); await login(t9, "ShopP"); t9.run(10);
-  ok(t9.ev("CATS.length") === 12, "상점 분류 12개(곡괭이·백팩 로켓·로봇 + 로봇 장비 7 + 산소통 + 소모품)");
+  ok(t9.ev("CATS.length") === 13, "상점 분류 13개(곡괭이·백팩 로켓·로봇 + 로봇 장비 7 + 산소통 + 무기 + 소모품)");
   ok(t9.ev("CATS.slice(3, 9).every((c) => c.ids.length === 8)") && t9.ev("CATS[9].ids.length") === 10, "로봇 장비 분류마다 아이템 8개 · 특수(레벨 장비) 10개");
   ok(t9.ev("CATS[0].ids.length") === 5 && t9.ev("CATS[1].ids.length") === 6 && t9.ev("CATS[2].ids[0]") === "robot", "곡괭이 5 · 백팩 로켓 6(낡은 로켓 포함) · 로봇");
-  ok(t9.ev("new Set(Object.keys(ITEMS)).size") === 58 + 38 + 8 + 12 + 6, "아이템 id 중복 없음 (제작 38 = 텔레포터 6 포함 · 특수 10 · 소모품 8 · 사람 장비 12 · 산소통 6) (" + t9.ev("Object.keys(ITEMS).length") + ")");
+  ok(t9.ev("new Set(Object.keys(ITEMS)).size") === 58 + 38 + 8 + 12 + 6 + 9, "아이템 id 중복 없음 (제작 38 = 텔레포터 6 포함 · 특수 10 · 소모품 8 · 사람 장비 12 · 산소통 6 · 무기 9) (" + t9.ev("Object.keys(ITEMS).length") + ")");
   ok(t9.ev("Object.keys(ITEMS).every((id) => itemIcon(id) && itemIcon(id).width === 16)"), "모든 아이템에 아이콘 존재");
   const uniq = t9.ev("new Set(CATS.slice(0,7).flatMap((c) => c.ids).map((id) => itemIcon(id).toDataURL ? id : id)).size");
   t9.ev("P.x = 4 * T; P.y = SURF * T - 20; P.vx = P.vy = 0"); t9.run(5);
   t9.key("KeyE"); await t9.tick();
   ok(t9.ev("state") === "shop", "상점 열림");
   t9.ev("P.money = 1e12");
-  ok(t9.ev("SHOP_TABS.length") === 9 && t9.ev("SHOP_TABS.map((t) => t.name).join()") === "곡괭이,백팩 로켓,톱니,탱크,화물,엔진,구동계,기타,소모품", "상점 탭 9개 (조명+특수 = 기타, 로봇은 차고)");
+  ok(t9.ev("SHOP_TABS.length") === 10 && t9.ev("SHOP_TABS.map((t) => t.name).join()") === "곡괭이,백팩 로켓,톱니,탱크,화물,엔진,구동계,기타,무기,소모품", "상점 탭 10개 (조명+특수 = 기타, 로봇은 차고)");
   ok(t9.ev("SHOP_TABS[7].ids.length") === 24 && !t9.ev("SHOP_TABS.some((t) => t.ids.includes('robot'))"), "기타 = 특수 10 + 산소통 6 + 조명 8 · 상점에 로봇 없음");
 
   // 기타 탭: 줄마다 지금 단계 하나 + Lv.100 이면 [강화] (2026-11-30)
@@ -361,8 +361,8 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   t9.run(2);
   const pgBtn = t9.ev("JSON.stringify(shopBtn.filter((b) => b.act === 'page'))");
   ok(JSON.parse(pgBtn).length === 2, "쪽 넘기기 버튼 2개");
-  t9.key("ArrowRight"); t9.key("ArrowRight"); t9.key("ArrowRight"); t9.key("ArrowRight"); t9.key("ArrowRight"); t9.key("ArrowRight");
-  ok(t9.ev("shopTab") === 8, "소모품 탭으로 이동");
+  t9.key("ArrowRight"); t9.key("ArrowRight"); t9.key("ArrowRight"); t9.key("ArrowRight"); t9.key("ArrowRight"); t9.key("ArrowRight"); t9.key("ArrowRight");
+  ok(t9.ev("shopTab") === 9, "소모품 탭으로 이동");
   t9.ev("P.money = 10000"); t9.key("ArrowDown"); t9.key("ArrowDown"); t9.key("Enter"); await t9.tick();
   ok(t9.ev("P.inv.fuel_l") === 1 && t9.ev("P.money") === 8000, "대형 연료통 구매 → 보유 수량 증가");
   t9.key("Enter"); await t9.tick();
@@ -976,7 +976,7 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   t50.ev("parts.length = 0");
 
   // 동굴: 켠 월드로 다시 만들기 (지표 근처 비교용으로 끈 월드의 같은 줄들을 먼저 기록)
-  const nearRows = "(() => { let a = ''; for (let r = SURF; r < CAVE_TOP; r++) for (let c = 1; c < 6 * CH; c++) a += tiles[r * W + c] === 0 ? '0' : '1'; return a; })()";   // 빈칸 여부만 (동굴 벽 광물은 지표 근처에도 드러날 수 있음)
+  const nearRows = "(() => { let a = ''; for (let r = SURF; r < CAVE_TOP; r++) for (let c = 1; c < 6 * CH; c++) if (c < 21 || c > 26) a += tiles[r * W + c] === 0 ? '0' : '1'; return a; })()";   // 빈칸 여부만 (동굴 벽 광물은 지표 근처에도 드러날 수 있음)
   t50.ev("WGEN.caveOff = true; genWorld(acct.seed); ensureRect(0, 0, 6 * CH - 1, 12 * CH - 1)");
   const nearOff = t50.ev(nearRows);
   t50.ev("WGEN.caveOff = false; genWorld(acct.seed); ensureRect(0, 0, 6 * CH - 1, 12 * CH - 1)");
@@ -1440,8 +1440,10 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   console.log("[44] 돈 표시 (원, 한국식)");
   ok(t70.ev("[won(95000), won(98089), won(4200), won(5000), won(0), won(140000), won(120000000), won(750)].join('|')") === "9만 5천원|9만 8,089원|4,200원|5천원|0원|14만원|1억 2,000만원|750원", "won(): 9만 5천원 · 9만 8,089원 · 4,200원 · 5천원 …");
   console.log("[45] 상점 소모품 → 내 가방 (날아 들어가는 그림)");
-  t70.ev("P.money = 9999; P.inv = {}; S.shopFly = []; buyItem('dyn_s'); buyItem('dyn_s')");
-  ok(t70.ev("P.inv.dyn_s") === 2 && t70.ev("S.shopFly.length") === 2 && t70.ev("S.shopFly[0].id") === "dyn_s", "소모품을 사면 가방에 들어가고 날아가는 그림 대기열에 쌓임");
+  t70.ev("P.money = 9999; P.powder = 2; P.inv = {}; S.shopFly = []; buyItem('dyn_s'); buyItem('dyn_s')");   // 폭탄은 화약 조각으로만 (돈은 안 씀)
+  ok(t70.ev("P.inv.dyn_s") === 2 && t70.ev("P.powder") === 0 && t70.ev("P.money") === 9999 && t70.ev("S.shopFly.length") === 2 && t70.ev("S.shopFly[0].id") === "dyn_s", "폭탄은 화약 조각으로만 삼(돈 안 씀) · 가방에 들어가고 날아가는 그림 대기열에 쌓임");
+  t70.ev("buyItem('dyn_s')");
+  ok(t70.ev("P.inv.dyn_s") === 2, "화약 조각이 없으면 폭탄을 못 만듦");
   t70.ev("S.state = 'shop'; S.shopTab = SHOP_TABS.findIndex((c) => c.cons); S.shopSel = 0; draw(); drawShopModal(1280, 760)");
   ok(t70.ev("S.shopFly.length") === 2, "소모품 탭 그리기 (예전 그림 모드)도 문제없음");
   console.log("[47] 경제 개편: 장비 3천원~120억원 · 특수 = 레벨 장비 (Lv.100 이면 다음 장비)");
@@ -1580,7 +1582,7 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   console.log("[49] 로봇 부품은 로봇을 산 뒤에만 보임");
   const t96 = boot(path, { w: 1280, h: 760 }); t96.run(5); await login(t96, "Gate"); t96.run(5);
   t96.ev("P.items = {}; P.mech = false; recalcStats()");
-  ok(t96.ev("shopTabs().map((i) => SHOP_TABS[i].name).join()") === "곡괭이,백팩 로켓,화물,기타,소모품", "로봇 없으면 상점 탭에 톱니·탱크·엔진·구동계가 없음");
+  ok(t96.ev("shopTabs().map((i) => SHOP_TABS[i].name).join()") === "곡괭이,백팩 로켓,화물,기타,무기,소모품", "로봇 없으면 상점 탭에 톱니·탱크·엔진·구동계가 없음");
   ok(t96.ev("craftTabs().slice(0, -1).map((i) => RECIPE_CATS[i].name).join()") === "보조,탐사,이동", "제작도 톱날·동력·외장이 없음 (이동은 있음)");
   t96.ev("P.x = 4 * T; P.y = SURF * T - 20; P.vx = P.vy = 0"); t96.run(3);
   t96.key("KeyE"); await t96.tick(); t96.ev("switchTown('shop')"); await t96.tick();
@@ -1590,7 +1592,7 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   ok(t96.ev("SHOP_TABS[shopTab].name") === "화물", "→ 키는 숨은 탭을 건너뜀 (백팩 로켓 → 화물)");
   ok(!t96.ev("shopBtn.some((b) => b.act === 'tab' && SHOP_TABS[b.arg].robot)"), "화면의 탭 버튼에도 로봇 탭 없음");
   t96.ev("P.items.robot = true; recalcStats()"); t96.run(2);
-  ok(t96.ev("shopTabs().length") === 9 && t96.ev("craftTabs().length") === 7, "로봇을 사면 탭이 모두 열림");
+  ok(t96.ev("shopTabs().length") === 10 && t96.ev("craftTabs().length") === 7, "로봇을 사면 탭이 모두 열림");
   t96.key("Escape"); await t96.tick();
 
   console.log("[50] 체력: 낙하·폭발·가스 피해, 쓰러짐, 마을 회복, 구급상자, 저장");
@@ -1634,7 +1636,7 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   shaft(36); t97.run(60);
   t97.ev("P.hp = 20; P.inv.medkit = 1"); t97.key("Digit8"); t97.run(1);
   ok(t97.ev("P.hp") === 70 && !t97.ev("P.inv.medkit"), "8 키 산소 캔: 산소 +50%");
-  ok(t97.ev("ITEMS.medkit.cost") === 3000 && t97.ev("SHOP_TABS[8].ids").includes("medkit"), "구급상자는 상점 소모품 3천원");
+  ok(t97.ev("ITEMS.medkit.cost") === 3000 && t97.ev("SHOP_TABS[9].ids").includes("medkit"), "구급상자는 상점 소모품 3천원");
   // 저장
   t97.ev("P.hp = 33");
   ok(t97.ev("(() => { const d = snapshot(); P.hp = 99; applyAccount(d); return P.hp; })()") === 33, "체력이 저장됨");
@@ -1914,6 +1916,94 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   ok(inputs.length === 3 && inputs[1].value === "wss://host.example.com" && inputs[2].value === "AB2C", "서버 주소와 방 코드가 채워져 있음");
   const t105 = boot(path, { w: 1280, h: 760, location: { search: "?room=ab2c&srv=http%3A%2F%2Fevil", origin: "https://deep.example", pathname: "/" } }); t105.run(5);
   ok(t105.ev("S.mpInvite") === undefined, "이상한 서버 주소(http://)의 초대는 무시");
+
+  console.log("[106] 동굴 설계: S자 길 · 폭 전체 바위 띠 · 보스 방 돌 마개 (2026-12-02)");
+  const t106 = boot(path); t106.run(5); await login(t106, "Caver"); t106.run(5);
+  t106.ev("acct.seed = 777; WGEN.caveOff = false; genWorld(acct.seed); fixFoundation(); ensureRect(0, 0, W - 1, 200)");
+  ok(t106.ev("!!WGEN.plan && WGEN.plan.passes.length > 60 && WGEN.plan.passes.filter((p) => p.boss).length === 8"), "지층 8개마다 보스 방 하나 · 길 60개 넘게 설계됨 (" + t106.ev("WGEN.plan.passes.length") + "개)");
+  ok(t106.ev("WGEN.plan.passes[WGEN.plan.passes.length - 1].bot") < 2395, "맨 아래 보스 방이 맵 안에 들어감 (바닥 " + t106.ev("WGEN.plan.passes[WGEN.plan.passes.length - 1].bot") + ")");
+  const slab0 = t106.ev("WGEN.plan.slabs[0].r0");
+  ok(t106.ev("(() => { let n12 = 0, n0 = 0; for (let c = 1; c < W - 1; c++) { const v = tiles[" + slab0 + " * W + c]; if (v === 12) n12++; else if (v === 0) n0++; } return n12 === W - 2 - 4 && n0 === 4; })()"), "바위 띠는 폭 전체: 세로 굴 4칸만 뚫려 있고 나머지는 전부 돌(폭탄 전용)");
+  ok(t106.ev("(() => { const sb = WGEN.plan.slabs[0]; return sb.r1 - sb.r0 + 1; })()") === 5 && t106.ev("SLAB_THICK(7)") === 12, "바위 띠 두께 = 지층마다 5칸 → 12칸 (폭탄 수)");
+  // 길을 따라 입구 → 보스 방 까지 이어짐 (파지 않고), 돌 마개 뒤는 막힘
+  const reach = (from, gateOpen) => t106.ev("(() => { const e = WGEN.plan.entrance, seenA = new Set(), q = [(SURF + 2) * W + e.x + 1]; seenA.add(q[0]); for (let k = 0; k < q.length; k++) { const j = q[k]; for (const n of [j - 1, j + 1, j - W, j + W]) if (n >= 0 && n < W * 700 && !seenA.has(n) && tiles[n] === 0 && n >= SURF * W) { seenA.add(n); q.push(n); } } const P_ = WGEN.plan.passes, mid = (pp) => seenA.has(pp.yc * W + ((pp.x0 + pp.x1) >> 1)), bossP = P_.find((q) => q.boss && q.li === 0), nxt = P_.find((q) => q.li === 1); return JSON.stringify({ first: mid(P_[0]), boss0: seenA.has(bossP.yc * W + bossP.ax), nextLayer: mid(nxt) }); })()");
+  t106.ev("ensureRect(0, 0, W - 1, 400)");
+  let rr106 = JSON.parse(reach());
+  ok(rr106.first && rr106.boss0 && !rr106.nextLayer, "입구 → 첫 길 → 보스 방까지 이어지고, 돌 마개 때문에 다음 지층은 막혀 있음");
+  t106.ev("openGate(0, true)");
+  rr106 = JSON.parse(reach());
+  ok(rr106.nextLayer, "보스를 잡아 마개를 열면 다음 지층 첫 길로 이어짐");
+  // 곧장 파고 내려가도 폭탄이 듦: 돌은 곡괭이·톱니로 못 팜, 폭탄으로 깸
+  t106.ev("P.mech = false; P.items.robot = true; recalcStats()");
+  ok(t106.ev("TILE[12].hard === Infinity"), "바위 띠(돌)는 곡괭이로 못 팜 → 폭탄 필요");
+  t106.ev("bombs.length = 0; const c = 100, r = " + slab0 + "; tiles[r*W+c] = 12; P.x = c * T + T / 2; P.y = (r - 1) * T + T / 2; P.vx = P.vy = 0; tiles[(r-1)*W+c] = 0; bombs.push({ id: 'dyn_s', c, r: r - 1, t: 0.001, rad: 1 })"); t106.run(3);
+  ok(t106.ev("tiles[(" + slab0 + ") * W + 100]") === 0 && t106.ev("tiles[(" + slab0 + " + 1) * W + 100]") === 12, "작은 폭탄 한 개는 바위 띠를 한 칸만 깸");
+
+  console.log("[107] 몬스터 · 자동 사격 · 전리품 · 보스");
+  const t107 = boot(path); t107.run(5); await login(t107, "Hunter"); t107.run(5);
+  t107.ev("acct.seed = 424242; WGEN.caveOff = false; genWorld(acct.seed); fixFoundation(); S.o2Off = true; P.mech = false; recalcStats()");
+  t107.ev("(() => { const sp = WGEN.plan.spawns.find((s) => !s.boss); const c = sp.c, r = spawnRow(sp); ensureAround(c, r); P.x = (c + 6) * T + T / 2; P.y = (r + 1) * T - HH - 1; P.vx = P.vy = 0; P.hp = 99999; P.fuel = 60; globalThis.__sp = sp; })()");
+  t107.run(22);
+  ok(t107.ev("mons.some((m) => m.key === __sp.key) || !!P.kills[__sp.key]"), "가까이 가면 몬스터가 나타남 (" + t107.ev("mons.map((m) => m.type).join()") + ")");
+  ok(t107.ev("STAT.gunId") === "gun0" && t107.ev("STAT.gun") === 24, "처음부터 권총을 끼고 있음 (위력 24)");
+  t107.ev("Math.random = () => 0.1");
+  const mny107 = t107.ev("P.money");
+  t107.ev("(() => { const m = mons.find((m) => m.key === __sp.key); if (m) { m.x = P.x + 3 * T; m.y = P.y; m.vx = 0; } })()");
+  for (let i = 0; i < 12 && t107.ev("!P.kills[__sp.key]"); i++) t107.run(120);
+  ok(t107.ev("!!P.kills[__sp.key]"), "사거리 안 몬스터를 자동으로 쏴서 잡음 (플레이어는 움직이기만)");
+  ok(t107.ev("P.money") > mny107 && t107.ev("acct.stats.kills") >= 1, "잡으면 돈이 들어오고 처치 수가 오름 (화약은 70% 확률)");
+  t107.run(300);
+  ok(t107.ev("!mons.some((m) => m.key === __sp.key)"), "한 번 잡은 자리는 다시 안 나옴 (그 광산에서)");
+  // 약점 속성은 1.5배
+  t107.ev("(() => { const m = makeMon('slime', P.x + 200, P.y, 0, null, true); m.hp = m.max = 1000; hitMon(m, 100, 'fire'); globalThis.__hp1 = m.hp; const n = makeMon('slime', P.x + 200, P.y, 0, null, true); n.hp = n.max = 1000; hitMon(n, 100, 'ice'); globalThis.__hp2 = n.hp; })()");
+  ok(t107.ev("__hp1") === 850 && t107.ev("__hp2") === 900, "약점 속성(슬라임=불)으로 맞히면 피해 1.5배");
+  t107.ev("mons.length = 0");
+  // 위험 표시: 붉은 원은 곧바로 아프지 않고 표시 뒤에 맞음 (피하면 안 아픔)
+  t107.ev("zones.length = 0; P.hp = 100; S.hurtT = 0; zones.push({ k: 'c', x: P.x, y: P.y, r: 50, delay: 0.5, dur: 0.2, dmg: 20, t: 0, tick: 0, once: true, done: false, col: '#f00' })"); t107.run(15);
+  ok(t107.ev("P.hp") === 100, "위험 표시가 떠 있는 동안(0.5초)은 안 아픔");
+  t107.run(60);
+  ok(t107.ev("P.hp") === 80, "표시가 끝난 뒤 그 자리에 있으면 맞음 (산소 -20)");
+  t107.ev("zones.length = 0; P.hp = 100; S.hurtT = 0; zones.push({ k: 'c', x: P.x + 400, y: P.y, r: 50, delay: 0.1, dur: 0.2, dmg: 20, t: 0, tick: 0, once: true, done: false, col: '#f00' })"); t107.run(60);
+  ok(t107.ev("P.hp") === 100, "표시 자리에서 벗어나 있으면 안 맞음");
+  // 보스: 잡으면 설계도 + 돌 마개가 열림
+  t107.ev("(() => { const sp = WGEN.plan.spawns.find((s) => s.boss && s.li === 0); const r = spawnRow(sp); ensureAround(sp.c, r); P.x = sp.c * T + T / 2; P.y = (r + 1) * T - HH - 1; P.vx = P.vy = 0; globalThis.__b = sp; })()"); t107.run(60);
+  ok(t107.ev("mons.some((m) => m.boss && m.type === 'kingslime')"), "보스 방에 가까이 가면 킹 슬라임이 나타남");
+  ok(t107.ev("(() => { const g = WGEN.plan.gates[0]; ensureRect(g.x - 2, g.r0, g.x + 4, g.r1); return tiles[g.r0 * W + g.x] === 12; })()"), "보스 방 출구는 돌 마개로 막혀 있음");
+  t107.ev("(() => { const b = mons.find((m) => m.boss); b.hp = 1; hitMon(b, 50, ''); })()");
+  ok(t107.ev("P.bp[0] === 1 && !!P.kills.b0") && t107.ev("(() => { const g = WGEN.plan.gates[0]; return tiles[g.r0 * W + g.x] === 0; })()"), "보스를 잡으면 설계도를 얻고 돌 마개가 열림");
+  ok(t107.ev("P.powder") >= 10, "보스는 화약 조각을 많이 줌 (" + t107.ev("P.powder") + ")");
+
+  console.log("[108] 무기: 년차 + 보스 설계도 · 강화");
+  t107.ev("Math.random = () => 0.5; P.money = 1e12; P.year = 1; P.bp = {}; P.items = { rocket0: true, gun0: true }; recalcStats()");
+  ok(!t107.ev("needMet('gun1')") && !t107.ev("needMet('gun2')"), "산탄총은 흙층 보스 설계도가 있어야 열림");
+  t107.ev("buyItem('gun1')"); ok(!t107.ev("P.items.gun1"), "설계도 없으면 못 삼");
+  t107.ev("P.bp = { 0: 1 }; buyItem('gun1')");
+  ok(t107.ev("P.items.gun1") && t107.ev("STAT.gunId") === "gun1" && t107.ev("STAT.gun") === 65, "설계도가 있으면 사서 바로 낌 (산탄총 위력 65)");
+  t107.ev("P.bp = { 0: 1, 1: 1 }; buyItem('gun2')"); ok(!t107.ev("P.items.gun2"), "소총은 설계도가 있어도 2년차부터");
+  t107.ev("P.year = 2; buyItem('gun2')"); ok(t107.ev("P.items.gun2"), "2년차 + 점토층 설계도면 소총을 삼");
+  const gdps108 = t107.ev("STAT.gun"), mmny108 = t107.ev("P.money");
+  t107.ev("buyItem('gun2')");
+  ok(t107.ev("P.gunLv.gun2") === 2 && t107.ev("STAT.gun") > gdps108 && t107.ev("P.money") < mmny108, "낀 무기를 한 번 더 누르면 강화 (위력 +30%)");
+  t107.ev("P.gunLv.gun2 = 10; buyItem('gun2')"); ok(t107.ev("P.gunLv.gun2") === 10, "강화는 10단계까지");
+
+  console.log("[109] 환생 + 새 항목 저장/복원");
+  t107.ev("P.powder = 7; P.kills = { 3: 1 }; P.gunLv = { gun2: 4 }; P.year = 2; P.bp = { 0: 1, 1: 1 }");
+  const sv109 = JSON.parse(t107.ev("JSON.stringify(snapshot())"));
+  ok(sv109.player.year === 2 && sv109.player.powder === 7 && sv109.player.kills["3"] === 1 && sv109.player.bp["1"] === 1 && sv109.player.gunLv.gun2 === 4, "년차 · 설계도 · 잡은 몬스터 · 무기 강화 · 화약이 저장됨");
+  t107.ev("applyAccount(" + JSON.stringify(sv109) + ")");
+  ok(t107.ev("P.year") === 2 && t107.ev("P.powder") === 7 && t107.ev("P.kills[3]") === 1 && t107.ev("P.gunLv.gun2") === 4 && t107.ev("P.bp[1]") === 1, "불러오면 그대로 복원");
+  const old109 = JSON.parse(JSON.stringify(sv109)); delete old109.player.year; delete old109.player.bp; delete old109.player.kills; delete old109.player.gunLv; delete old109.player.powder;
+  t107.ev("applyAccount(" + JSON.stringify(old109) + ")");
+  ok(t107.ev("P.year") === 1 && t107.ev("P.powder") === 0 && t107.ev("Object.keys(P.kills).length") === 0 && t107.ev("!!P.items.gun0"), "옛 세이브(새 항목 없음)도 읽힘: 1년차 · 권총 지급");
+  t107.ev("S.o2Off = true; acct.xp = 0"); ok(!t107.ev("canPrestige()"), "레벨이 모자라면 환생 못 함");
+  t107.ev("acct.xp = 20000; S.MINER_LV = levelOf(acct.xp).lv; P.money = 5555; P.items.pick_iron = true; P.bp = { 0: 1 }; P.stash = { 2: 9 }");
+  ok(t107.ev("levelOf(acct.xp).lv") >= 15 && t107.ev("canPrestige()"), "Lv.15 이면 2년차로 환생할 수 있음");
+  const seed109 = t107.ev("acct.seed"), mine109 = t107.ev("acct.mineNo");
+  t107.ev("doPrestige()"); await t107.tick(); await t107.tick(); t107.run(5);
+  ok(t107.ev("P.year") === 2 && t107.ev("state") === "play", "환생하면 2년차로 새로 시작");
+  ok(t107.ev("P.money") === 0 && !t107.ev("P.items.pick_iron") && t107.ev("Object.keys(P.stash).length") === 0 && t107.ev("levelOf(acct.xp).lv") === 1, "돈 · 장비 · 창고 · 레벨은 초기화");
+  ok(t107.ev("acct.seed") !== seed109 && t107.ev("acct.mineNo") === mine109 + 1 && t107.ev("P.bp[0]") === 1 && t107.ev("Object.keys(P.kills).length") === 0, "새 광산(새 시드) · 보스 설계도는 남고 잡은 몬스터는 초기화");
+  ok(t107.ev("STAT.sell") >= 2 * t107.ev("(1 + (S.MINER_LV - 1) * 0.004)") - 1e-9 && t107.ev("maxHp()") === 120, "2년차 보너스: 수익 ×2 · 산소 +20%");
 
   console.log("ALL_OK");
 })().catch((e) => { console.log("FAIL", e.stack || e.message); process.exit(1); });

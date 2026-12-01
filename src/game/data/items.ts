@@ -126,6 +126,29 @@ addCat("산소통", "o2", [
   ["o2_5", "재호흡 장치", { hp: 650 }, 25000000],
   ["o2_6", "산소 합성 코어", { hp: 900 }, 250000000],
 ], true, "hp");
+
+// ---- 무기 (2026-12-02 동굴 탐험 개편): 원거리만, 사거리 안 가장 가까운 적을 자동으로 쏨 (systems/combat.ts) ----
+//  kind: bullet 한 발 · shotgun 부채꼴 · lob 곡사(닿으면 불 장판) · chain 번개가 튐 · slow 맞으면 느려짐 · beam 일직선 관통 · missile 유도 + 범위 폭발
+//  attr = 약점 속성(몬스터 약점과 같으면 ×1.5): fire 불 · ice 냉기 · elec 전기 · pierce 관통 · blast 폭발
+//  need = 열리는 조건: 환생 년차(year) + 그 층 보스 설계도(bp = 보스를 처음 잡으면 얻음, 환생해도 남음)
+//  위력 dps = dmg × pellets × rate (카드에 보이는 값). 숫자는 초안 → docs/decisions.md '밸런스 메모'
+export const GUNS = {
+  gun0: { name: "권총", kind: "bullet", dmg: 8, pellets: 1, rate: 3, range: 7, speed: 14, attr: "", cost: 0, year: 1, bp: -1, col: "#ffe066", desc: "균형 잡힌 한 발 연사" },
+  gun1: { name: "산탄총", kind: "shotgun", dmg: 10, pellets: 5, rate: 1.3, range: 5, speed: 13, spread: 0.55, attr: "", cost: 20000, year: 1, bp: 0, col: "#ffb36b", desc: "가까울수록 세다" },
+  gun2: { name: "소총", kind: "bullet", dmg: 110, pellets: 1, rate: 1.1, range: 11, speed: 20, attr: "pierce", cost: 150000, year: 2, bp: 1, col: "#d6e4ff", desc: "멀리서 강한 한 발" },
+  gun3: { name: "화염병 투척기", kind: "lob", dmg: 280, pellets: 1, rate: 0.9, range: 8, speed: 9, attr: "fire", cost: 900000, year: 2, bp: 2, col: "#ff8a1f", desc: "떨어진 자리에 불 장판" },
+  gun4: { name: "기관단총", kind: "bullet", dmg: 70, pellets: 1, rate: 9, range: 8, speed: 18, spreadJit: 0.12, attr: "", cost: 5000000, year: 3, bp: 3, col: "#ffe066", desc: "빠른 연사" },
+  gun5: { name: "전기 코일", kind: "chain", dmg: 1400, pellets: 1, rate: 1.2, range: 7, speed: 0, chain: 3, attr: "elec", cost: 28000000, year: 3, bp: 4, col: "#9be8ff", desc: "번개가 근처 세 마리까지 튐" },
+  gun6: { name: "냉각총", kind: "slow", dmg: 1800, pellets: 1, rate: 2, range: 9, speed: 16, attr: "ice", cost: 180000000, year: 4, bp: 5, col: "#7fe0ff", desc: "맞은 적이 느려짐" },
+  gun7: { name: "레일건", kind: "beam", dmg: 6000, pellets: 1, rate: 0.8, range: 14, speed: 0, attr: "pierce", cost: 1100000000, year: 4, bp: 6, col: "#ffffff", desc: "일직선 관통" },
+  gun8: { name: "유도 미사일", kind: "missile", dmg: 12000, pellets: 1, rate: 0.7, range: 12, speed: 8, aoe: 2, attr: "blast", cost: 7000000000, year: 5, bp: 7, col: "#ff6a5a", desc: "반드시 맞고 범위 폭발" },
+};
+export const START_GUN = "gun0";                                   // 새 광부는 권총을 가지고 시작 (무료, 상점에서 못 삼)
+export const GUN_LV_MAX = 10;
+export const gunUpCost = (id, lv) => Math.round(Math.max(1, GUNS[id].cost || 5000) * 0.35 * Math.pow(1.5, lv - 1) / 100) * 100 + 500;   // 강화: Lv.n → n+1
+export const gunMult = (lv) => 1 + 0.3 * ((lv || 1) - 1);          // 레벨당 위력 +30%
+addCat("무기", "gun", Object.keys(GUNS).map((id) => [id, GUNS[id].name, { gun: GUNS[id].dmg * GUNS[id].pellets * GUNS[id].rate }, GUNS[id].cost, null]), false, "gun");
+for (const id in GUNS) { ITEMS[id].gun = GUNS[id]; ITEMS[id].need = { year: GUNS[id].year, bp: GUNS[id].bp }; }
 // 로봇이 있어야 쓰는 분류 (2026-11-28): 로봇을 사기 전엔 상점 탭·가방 장비 칸·제작 분류가 아예 안 보임
 export const ROBOT_CATS = { robot: 1, drill: 1, fuel: 1, engine: 1, tracks: 1 };
 export const catOpen = (icon) => !ROBOT_CATS[icon] || !!P.items.robot;
@@ -140,5 +163,7 @@ export const lvCost = (id, lv = itemLv(id)) => {
 // 같은 줄의 다음 장비 (레벨 장비 Lv.100 → [강화]로 넘어갈 곳), 없으면 undefined
 export const lvNext = (id) => CATS.find((c) => c.ids.includes(id)).ids.find((k) => ITEMS[k].req === id);
 // 열렸나: 앞 장비가 레벨 장비면 Lv.100 이어야, 아니면 갖고만 있으면
-export const reqMet = (id) => { const r = ITEMS[id].req; return !r || (!!P.items[r] && (!ITEMS[r].lv || itemLv(r) >= LV_MAX)); };
+// 무기는 환생 년차 + 그 층 보스 설계도가 있어야 열림 (need). 년차·설계도는 P.year · P.bp (환생해도 남음)
+export const needMet = (id) => { const n = ITEMS[id].need; return !n || ((P.year || 1) >= n.year && (n.bp < 0 || !!(P.bp && P.bp[n.bp]))); };
+export const reqMet = (id) => { if (!needMet(id)) return false; const r = ITEMS[id].req; return !r || (!!P.items[r] && (!ITEMS[r].lv || itemLv(r) >= LV_MAX)); };
 
