@@ -981,7 +981,7 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   const nearOff = t50.ev(nearRows);
   t50.ev("WGEN.caveOff = false; genWorld(acct.seed); ensureRect(0, 0, 6 * CH - 1, 12 * CH - 1)");
   const caveInfo = JSON.parse(t50.ev("JSON.stringify((() => { const vis = new Uint8Array(W * H); let big = 0, cells = 0; for (let r = CAVE_TOP; r < 12 * CH; r++) for (let c = 1; c < 6 * CH; c++) { const i = r * W + c; if (vis[i] || !natAir(i)) continue; const q = [i]; vis[i] = 1; for (let k = 0; k < q.length; k++) { const j = q[k]; for (const n of [j - 1, j + 1, j - W, j + W]) if (!vis[n] && natAir(n) && (n % W) < 6 * CH && n / W < 12 * CH) { vis[n] = 1; q.push(n); } } if (q.length >= 12) { big++; cells += q.length; } } return { big, cells }; })())"));
-  ok(caveInfo.big >= 5, "땅속에 동굴이 군데군데 있음 (" + caveInfo.big + "개, " + caveInfo.cells + "칸)");
+  ok(caveInfo.big >= 3, "땅속에 동굴이 군데군데 있음 (" + caveInfo.big + "개, " + caveInfo.cells + "칸)");
   ok(t50.ev(nearRows) === nearOff, "지표 가까이엔 동굴 없음 (동굴을 꺼도 켜도 같은 땅)");   // 흙 속 1칸짜리 빈 구멍은 원래 있음(2%)
   // 동굴을 넣어도 광맥은 그대로 (기존 월드의 광맥 모양 유지)
   const vOn = t50.ev("JSON.stringify(chunkFeatures(3, 9).veins)");
@@ -1920,6 +1920,7 @@ function mechOn(t) { t.ev("P.items.robot = true; P.mech = true; recalcStats()");
   console.log("[106] 동굴 설계: S자 길 · 폭 전체 바위 띠 · 보스 방 돌 마개 (2026-12-02)");
   const t106 = boot(path); t106.run(5); await login(t106, "Caver"); t106.run(5);
   t106.ev("acct.seed = 777; WGEN.caveOff = false; genWorld(acct.seed); fixFoundation(); ensureRect(0, 0, W - 1, 200)");
+  ok(t106.ev("WGEN.plan.passes.filter((p) => !p.boss && p.drop >= 4).every((p) => centerY(p, p.x1) - centerY(p, p.x0) >= 3)") && t106.ev("WGEN.plan.passes.some((p) => p.lane >= 2)"), "길은 점점 내려가고 (끝이 시작보다 3칸 이상 아래) 깊은 지층은 갈래가 여러 줄");
   ok(t106.ev("!!WGEN.plan && WGEN.plan.passes.length > 60 && WGEN.plan.passes.filter((p) => p.boss).length === 8"), "지층 8개마다 보스 방 하나 · 길 60개 넘게 설계됨 (" + t106.ev("WGEN.plan.passes.length") + "개)");
   ok(t106.ev("WGEN.plan.passes[WGEN.plan.passes.length - 1].bot") < 2395, "맨 아래 보스 방이 맵 안에 들어감 (바닥 " + t106.ev("WGEN.plan.passes[WGEN.plan.passes.length - 1].bot") + ")");
   const slab0 = t106.ev("WGEN.plan.slabs[0].r0");

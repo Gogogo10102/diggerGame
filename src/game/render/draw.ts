@@ -752,7 +752,7 @@ export function draw() {
         if (r < SURF) a = 0;
         else if (c < 0 || c >= W || r >= H) a = 0.97;
         else {
-          a = seen[r * W + c] ? 0.53 : 0.97;
+          a = seen[r * W + c] ? 0.5 : 0.94;
           const amb = r - SURF < 3 ? [0.9, 0.6, 0.3][r - SURF] : 0;
           const s0 = S.skyL[j * gw + i], sL = i > 0 ? S.skyL[j * gw + i - 1] : 0, sR = i < gw - 1 ? S.skyL[j * gw + i + 1] : 0;
           const light = Math.max(amb, s0, sL * 0.55, sR * 0.55);
@@ -774,11 +774,18 @@ export function draw() {
       lg.fillStyle = "rgba(0,0,0," + f[1] + ")";
       lg.beginPath(); lg.arc(lx, ly, R * f[0], 0, 7); lg.fill();
     }
-    // 드릴 쪽(앞 · 아래 · 위)을 더 멀리 비춤: 램프가 파는 방향을 향함
-    const [hx, hy] = P.mode === "down" ? [0, 1] : P.mode === "up" ? [0, -1] : [P.facing < 0 ? -1 : 1, 0];
-    for (const f of [[0.62, 0.22], [0.42, 0.28]]) {
-      lg.fillStyle = "rgba(0,0,0," + f[1] + ")";
-      lg.beginPath(); lg.arc(lx + hx * R * 0.62, ly + hy * R * 0.62, R * f[0], 0, 7); lg.fill();
+    // 손전등: 쏘는 방향(최근 쐈으면) → 가는 방향 → 보는 방향 순으로 빛이 길게 뻗음. 부드럽게 돌아감
+    let ta;
+    if (S.animT - (S.aimT || -9) < 0.8) ta = S.aimA || 0;
+    else if (Math.hypot(P.vx, P.vy) > 20 * PX) ta = Math.atan2(P.vy, P.vx);
+    else ta = P.mode === "down" ? Math.PI / 2 : P.mode === "up" ? -Math.PI / 2 : (P.facing < 0 ? Math.PI : 0);
+    if (S.lightA === undefined) S.lightA = ta;
+    let dA = ta - S.lightA; while (dA > Math.PI) dA -= 2 * Math.PI; while (dA < -Math.PI) dA += 2 * Math.PI;
+    S.lightA += dA * Math.min(1, 0.18);
+    const hx = Math.cos(S.lightA), hy = Math.sin(S.lightA);
+    for (const f of [[0.55, 0.45, 0.3], [0.85, 0.38, 0.28], [1.2, 0.3, 0.26], [1.55, 0.22, 0.22]]) {   // [앞으로 얼마나, 반지름, 진하기]
+      lg.fillStyle = "rgba(0,0,0," + f[2] + ")";
+      lg.beginPath(); lg.arc(lx + hx * R * f[0], ly + hy * R * f[0], R * f[1], 0, 7); lg.fill();
     }
     // 희귀 광물은 어둠 속에서 은은하게 빛남 (한 번 본 칸만 → 숨은 광물은 드러나지 않음)
     const glows = [];

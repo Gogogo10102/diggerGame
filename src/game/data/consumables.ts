@@ -123,7 +123,7 @@ export const craftTabs = () => [...RECIPE_CATS.map((c, i) => i).filter((i) => !R
 export const fixTab = (cur, list) => (list.includes(cur) ? cur : list[0]);
 export const stepTab = (cur, list, d) => { const k = list.indexOf(cur); return list[((k < 0 ? 0 : k + d) + list.length) % list.length]; };
 
-export const VIS_BASE = 2.5;                                     // 기본 시야 반경(타일)
+export const VIS_BASE = 3.6;                                     // 기본 시야 반경(타일)
 export const visR = () => VIS_BASE * STAT.light;
 export const LOOK = { drill: 0, tracks: 0, lamp: 0, crate: 0, engine: 0, pick: 0, rocket: 0, key: "" };   // 로봇 외형(장비 단계) · 사람 곡괭이/로켓 단계
 

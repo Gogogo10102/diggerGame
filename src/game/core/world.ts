@@ -204,72 +204,86 @@ const vnoise = (seed, a, b, x) => {                                 // 매끈한
   const h = (n) => hash32(seed, a, b, n) / 4294967296;
   return h(i) * (1 - u) + h(i + 1) * u;
 };
+// 길 하나(lane)의 중심선 행: 시작(yc)에서 끝(yc+drop)으로 점점 내려가며 굽이침. 양 끝은 굽이를 줄여 위·아래 통로와 맞게 함
+export function centerY(p, x) {
+  const t = Math.max(0, Math.min(1, (x - p.x0) / ((p.x1 - p.x0) || 1))), seed = WGEN.seed;
+  const e = Math.min(Math.abs(x - p.x0), Math.abs(x - p.x1)), env = Math.min(1, e / 10);
+  const wob = (vnoise(seed, p.id, 3, x * 0.45) - 0.5) * 2 + (vnoise(seed, p.id, 4, x * 1.3) - 0.5) * 0.8;
+  return Math.round(p.yc + p.drop * (t * t * (3 - 2 * t) * 0.6 + t * 0.4) + p.amp * wob * env);
+}
 export function planCaves(seed) {
   const rng = mulberry32((seed ^ 0xca7e51) | 0), passes = [], slabs = [], shafts = [], gates = [], spawns = [];
   const last = LAYERS.length - 1, entrance = { x: MINE_COL + 9, r0: SURF, r1: SURF + 19 };
-  let curX = entrance.x, dir = 1, nextTop = SURF + 18, key = 0, prevBot = null, prevX = curX;   // nextTop = 다음 길 중심 행의 최소값
+  let curX = entrance.x, dir = 1, cursor = SURF + 14, key = 0, prevExit = null;   // cursor = 다음 덩어리가 시작할 수 있는 첫 행
   const room = (x, d) => Math.max(0, d > 0 ? W - 24 - x : x - 24);
+  const EXT = 10, LANE = 19;                                       // 길 하나가 차지하는 위아래 반폭 · 줄 사이 간격
+  const clampX = (x) => Math.max(24, Math.min(W - 24, x));
   for (let li = 0; li <= last; li++) {
     const rEnd = (li < last ? SURF + LAYERS[li + 1].from : H - 10) - 1;
-    const sl = SLAB_THICK(li);
-    let yc = Math.max(nextTop, SURF + LAYERS[li].from + 6);
-    const regular = Math.max(0, Math.floor((rEnd - 12 - yc) / (sl + 19)));   // 보스 방 앞의 일반 길 수 (깊은 지층일수록 많음)
-    for (let k = 0; k <= regular; k++) {
-      const boss = k === regular, id = passes.length;
-      let p;
-      if (!boss) {
-        const len = 90 + ((rng() * 60) | 0), d = room(curX, dir) >= 50 ? dir : -dir;
-        dir = d;
-        const x1 = Math.max(24, Math.min(W - 24, curX + dir * Math.min(len, room(curX, dir))));
-        p = { id, li, k, boss: false, x0: curX, x1, yc, dir, top: yc - 5, bot: yc + 5 };
-      } else {
-        const ax = Math.max(26, Math.min(W - 26, curX)), half = 22;
-        p = { id, li, k, boss: true, x0: ax - half, x1: ax + half, yc, dir, top: yc - 7, bot: yc + 7, ax };
-      }
-      if (prevBot !== null) {                                       // 앞 길의 출구 → 이 길의 입구: 세로 굴 + 사이에 바위 띠
-        shafts.push({ x: prevX, r0: prevBot - 6, r1: p.top + 3, w: 4 });   // 길 한가운데부터 시작 (끝쪽은 바닥이 올라와 비는 칸이 생김)
-      }
-      passes.push(p);
-      if (!boss) {                                                  // 일반 길 몬스터: 길이를 나눠 바닥(또는 공중)에 둠
-        const n = 3 + (li >> 1) + (k > 0 ? 1 : 0), a = Math.min(p.x0, p.x1), b = Math.max(p.x0, p.x1), span = b - a - 30;
-        for (let j = 0; j < n; j++) {
-          const type = LAYER_MON[li][rng() < 0.55 ? 0 : 1], x = Math.round(a + 18 + (j + 0.2 + rng() * 0.6) * span / n);
+    const sl = SLAB_THICK(li), lanes = 1 + (li >= 1 ? 1 : 0) + (li >= 4 ? 1 : 0) + (li >= 7 ? 1 : 0);   // 깊을수록 갈래(줄) 수가 많음
+    const dropMax = li === 0 ? 7 : 13, hBoss = 16 + 4 + sl + 3;
+    for (let g = 0; ; g++) {
+      const hG = 2 * EXT + (lanes - 1) * LANE + dropMax + 4 + sl + 3;
+      if (!(cursor + hG + hBoss <= rEnd) && !(li <= 2 && g === 0)) break;
+      // ---- 길 덩어리: 갈래 여러 줄이 같은 방향으로 내려가며 이어짐 ----
+      const d0 = room(curX, dir) >= 50 ? dir : -dir; dir = d0;
+      const amp = 2 + ((rng() * 2) | 0), drop = (li === 0 ? 4 : 6) + ((rng() * (dropMax - (li === 0 ? 4 : 6) + 1)) | 0);
+      const len = 100 + ((rng() * 70) | 0), x0 = curX, x1 = clampX(curX + dir * Math.min(len, room(curX, dir)));
+      const yc0 = cursor + EXT + amp;
+      const lane = [];
+      for (let j = 0; j < lanes; j++) {
+        const id = passes.length, yc = yc0 + j * LANE;
+        const sx = j === 0 ? x0 : clampX(x0 + dir * (3 + ((rng() * 10) | 0))), ex = j === 0 ? x1 : clampX(x1 - dir * ((rng() * 12) | 0));
+        const p = { id, li, k: g, lane: j, boss: false, x0: sx, x1: ex, yc, dir, drop: j === 0 ? drop : Math.max(3, drop + ((rng() * 5 - 2) | 0)), amp, top: yc - EXT, bot: yc + drop + amp + EXT };
+        p.bot = yc + p.drop + EXT; passes.push(p); lane.push(p);
+        const n = 3 + (li >> 1), a = Math.min(p.x0, p.x1), b = Math.max(p.x0, p.x1), span = b - a - 30;   // 줄마다 몬스터를 길이로 나눠 둠
+        for (let q = 0; q < n; q++) {
+          const type = LAYER_MON[li][rng() < 0.55 ? 0 : 1], x = Math.round(a + 18 + (q + 0.2 + rng() * 0.6) * span / n);
           spawns.push({ key: key++, c: x, p: id, type, boss: false, li });
         }
-      } else {
-        spawns.push({ key: "b" + li, c: p.ax, p: id, type: LAYER_BOSS[li], boss: true, li });
       }
-      // 이 길의 출구(끝 쪽) 위치와 다음 길 시작 행
-      const exitX = boss ? Math.max(24, Math.min(W - 24, p.ax + (p.ax < W / 2 ? 17 : -17))) : p.x1 - p.dir * 3;
-      prevBot = p.bot; prevX = exitX;
-      const gap = 4 + ((rng() * 4) | 0);
-      slabs.push({ r0: p.bot + 4, r1: p.bot + 3 + sl, li, boss });
-      if (boss) {
-        if (li < last) gates.push({ li, x: exitX, r0: p.bot + 1, r1: p.bot + 3 });   // 돌 마개 (보스를 잡으면 열림)
-        curX = exitX; dir = curX < W / 2 ? 1 : -1;
-        nextTop = p.bot + sl + 12 + gap;
-      } else {
-        curX = exitX; dir = -p.dir;
-        yc = p.yc + sl + 12 + gap + 1;
+      if (li === 0 && g === 0) entrance.r1 = centerY(lane[0], lane[0].x0 + dir * 3) + 1;   // 입구 굴은 첫 길까지
+      // 이전 덩어리 출구 → 첫 줄 입구
+      if (prevExit) shafts.push({ x: prevExit.x, r0: prevExit.r0, r1: centerY(lane[0], lane[0].x0 + dir * 3) + 1, w: 4 });
+      // 줄과 줄 사이 세로 연결 (시작 쪽 · 가운데 · 끝 쪽 중 둘) → 갈림길
+      for (let j = 1; j < lanes; j++) {
+        const A = lane[j - 1], B = lane[j], xs = [x0 + dir * 10, Math.round((x0 + x1) / 2 + (rng() - 0.5) * 30), x1 - dir * 8];
+        for (let q = 0; q < 3; q++) {
+          if (q === 1 || rng() < 0.6) { const cx = Math.max(Math.min(A.x0, A.x1, B.x0, B.x1) + 6, Math.min(Math.max(A.x0, A.x1, B.x0, B.x1) - 6, xs[q])); shafts.push({ x: cx, r0: centerY(A, cx) - 1, r1: centerY(B, cx) + 1, w: 3 }); }
+        }
       }
+      const exitX = clampX(x1 - dir * 3), lastL = lane[lanes - 1], bottom = lastL.bot;
+      shafts.push({ x: exitX, r0: centerY(lane[0], exitX) - 2, r1: centerY(lastL, exitX) + 1, w: 4 });   // 맨 윗줄 끝에서 맨 아랫줄까지 관통
+      prevExit = { x: exitX, r0: centerY(lastL, exitX) - 2 };
+      slabs.push({ r0: bottom + 4, r1: bottom + 3 + sl, li, boss: false });
+      cursor = bottom + 4 + sl; curX = exitX; dir = -dir;
     }
+    // ---- 보스 방 ----
+    const ax = Math.max(26, Math.min(W - 26, curX)), half = 22, yc = cursor + 9, id = passes.length;
+    const bp = { id, li, k: 99, lane: 0, boss: true, x0: ax - half, x1: ax + half, yc, dir, drop: 0, amp: 0, top: yc - 7, bot: yc + 7, ax };
+    passes.push(bp);
+    if (prevExit) shafts.push({ x: prevExit.x, r0: prevExit.r0, r1: bp.top + 3, w: 4 });
+    spawns.push({ key: "b" + li, c: ax, p: id, type: LAYER_BOSS[li], boss: true, li });
+    const bx = Math.max(24, Math.min(W - 24, ax + (ax < W / 2 ? 17 : -17)));
+    slabs.push({ r0: bp.bot + 4, r1: bp.bot + 3 + sl, li, boss: true });
+    if (li < last) gates.push({ li, x: bx, r0: bp.bot + 1, r1: bp.bot + 3 });   // 돌 마개 (보스를 잡으면 열림)
+    prevExit = { x: bx, r0: bp.bot - 6 };
+    cursor = bp.bot + 4 + sl; curX = bx; dir = bx < W / 2 ? 1 : -1;
   }
-  // 마지막 지층의 보스 방 아래는 더 없음 → 마지막 띠 지우기
-  slabs.pop();
-  const plan = { passes, slabs, shafts, gates, spawns, entrance };
-  // 지층 마지막 보스 방 아래 굴은 마지막 지층 제외 → shafts 는 길 사이만 (위에서 prevBot 로 만들었으니 보스→다음 지층 첫 길도 포함)
-  return plan;
+  slabs.pop();                                                     // 마지막 보스 방 아래는 더 없음
+  return { passes, slabs, shafts, gates, spawns, entrance };
 }
-// 길 한 줄의 열 x 에서 빈 곳 [위, 아래] (행). 없으면 null. 천장·바닥이 완만하게 출렁이고 끝은 둥글게 좁아짐
+// 길 한 줄의 열 x 에서 빈 곳 [위, 아래] (행). 없으면 null. 중심선을 따라 천장·바닥이 출렁이고(군데군데 넓은 방) 끝은 둥글게 좁아짐
 export function passSpan(p, x) {
   const a = Math.min(p.x0, p.x1), b = Math.max(p.x0, p.x1);
   if (x < a || x > b) return null;
   if (p.boss) { const e = Math.min(x - a, b - x); return [p.top + (e < 2 ? 3 - e : 0), p.bot]; }
-  const e = Math.min(x - a, b - x), seed = WGEN.seed;
-  let hu = 2 + Math.round(2.4 * vnoise(seed, p.id, 1, x)), hd = 2 + Math.round(2.4 * vnoise(seed, p.id, 2, x));
+  const e = Math.min(x - a, b - x), seed = WGEN.seed, cy = centerY(p, x);
+  const bulge = vnoise(seed, p.id, 5, x * 0.22) > 0.74 ? 2 : 0;       // 가끔 넓은 방
+  let hu = 2 + Math.round(3 * vnoise(seed, p.id, 1, x * 0.8)) + bulge, hd = 2 + Math.round(3 * vnoise(seed, p.id, 2, x * 0.8)) + bulge;
   if (e < 3) { hu = Math.min(hu, e); hd = Math.min(hd, e + 1); }
   if (hu <= 0 && hd <= 0) return null;
-  return [p.yc - hu, p.yc + hd];
+  return [cy - hu, cy + hd];
 }
 // 몬스터를 세울 행 (바닥 위 빈 칸)
 export function spawnRow(sp) {
