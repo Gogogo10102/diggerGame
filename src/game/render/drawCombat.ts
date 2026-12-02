@@ -63,11 +63,11 @@ function drawMon(m, camX, camY) {
     default: {                                                         // blob
       const img = MON_IMG[m.type === "slimelet" || m.type === "kingslime" ? "slime" : m.type];
       if (img && img.width > 1) {                                      // PixelLab 그림 (몸통 폭 약 22px → 칸 폭에 맞춰 0.5배 단위로 키움)
-        const k = Math.max(1, Math.round(w / 22 * 2) / 2), sq = 1 + 0.05 * Math.sin(S.animT * 6 + m.t * 4);
+        const FS = img.height, nf = Math.max(1, Math.round(img.width / FS)), fi = Math.floor((S.animT + m.t * 0.37) * 7) % nf;   // 가로로 이어진 프레임(정사각형 칸)
+        const k = Math.max(1, Math.round(w / 22 * 2) / 2);
         ctx.imageSmoothingEnabled = false;
         if (hurt && "filter" in ctx) ctx.filter = "brightness(3)"; else if (m.slowT > 0 && "filter" in ctx) ctx.filter = "hue-rotate(150deg)";
-        ctx.translate(x, y + h / 2); ctx.scale(1, sq);                  // 바닥선 고정, 위로만 늘었다 줄었다
-        ctx.drawImage(img, Math.round(-15.5 * k), Math.round(-26 * k), Math.round(img.width * k), Math.round(img.height * k));
+        ctx.drawImage(img, fi * FS, 0, FS, FS, Math.round(x - 18 * k), Math.round(y + h / 2 - 30 * k), Math.round(FS * k), Math.round(FS * k));   // 몸 바닥(칸 y 30)을 판정 상자 바닥에 맞춤
         break;
       }
       const sq = 1 + 0.08 * Math.sin(S.animT * 6 + m.t * 4);
