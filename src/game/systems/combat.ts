@@ -406,7 +406,7 @@ function pickTarget(range) {
 function fireGun(g, tg) {
   const lv = gunMult((P.gunLv || {})[STAT.gunId]), ox = pcx(), oy = pcy() - 4, dmg = g.dmg * lv;
   const a = Math.atan2(tg.y - oy, tg.x - ox);
-  S.fireBlink = 0.08; S.aimA = a; P.facing = tg.x >= ox ? 1 : -1;
+  S.fireBlink = 0.08; S.aimA = a; S.aimT = S.animT; P.facing = tg.x >= ox ? 1 : -1;
   sfx("gun", { pitch: g.kind === "beam" ? 0.6 : g.kind === "shotgun" ? 0.7 : g.rate > 5 ? 1.3 : 1 });
   switch (g.kind) {
     case "bullet": case "slow": case "shotgun": {
