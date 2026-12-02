@@ -3,7 +3,7 @@ import "../systems/combat.ts";   // 실행 순서 보장: 바로 앞 모듈을 �
 import { HH, SURF, T } from "../core/config.ts";
 import { P } from "../core/player.ts";
 import { S } from "../core/state.ts";
-import { ATTR_COL, ATTR_NAME, beams, eshots, gunNow, mons, pshots, zones } from "../systems/combat.ts";
+import { ATTR_COL, ATTR_NAME, beams, corpses, eshots, gunNow, mons, pshots, zones } from "../systems/combat.ts";
 import { ctx, txt } from "./util.ts";
 import { MON_IMG } from "../art/sprites.ts";
 
@@ -90,6 +90,12 @@ export function drawCombat(camX, camY, vw, vh) {
   if (S.state === "title") return;
   for (const z of zones) if (z.x > camX - 800 && z.x < camX + vw + 800) drawZone(z, camX, camY);
   for (const m of mons) if (m.x > camX - 200 && m.x < camX + vw + 200 && m.y > camY - 200 && m.y < camY + vh + 200) drawMon(m, camX, camY);
+  const dimg = MON_IMG.slime_die;                                      // 죽는 그림: 퍼지며 방울이 튀고 점점 흐려짐 (4프레임 0.64초 + 흐려짐)
+  if (dimg && dimg.width > 1) for (const c of corpses) {
+    const FS = dimg.height, fi = Math.min(3, Math.floor(c.t / 0.14)), k = Math.max(1, Math.round(c.w / 22 * 2) / 2);
+    ctx.save(); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = Math.max(0, Math.min(1, (0.7 - c.t) / 0.2));
+    ctx.drawImage(dimg, fi * FS, 0, FS, FS, Math.round(c.x - camX - 18 * k), Math.round(c.y - camY + c.h / 2 - 30 * k), Math.round(FS * k), Math.round(FS * k)); ctx.restore();
+  }
   for (const s of eshots) {
     const x = s.x - camX, y = s.y - camY;
     ctx.fillStyle = s.col; ctx.beginPath(); ctx.arc(x, y, s.r, 0, 6.283); ctx.fill();

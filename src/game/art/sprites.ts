@@ -533,7 +533,7 @@ ICON.chest = sprite(16, 16, (p) => {
 });
 // 땅속 보물 상자 (흙 위에 겹쳐 그림). 고해상도: tiles/chest.png
 // 몬스터 그림(PixelLab): public/assets/monsters/<종류>.png 가 있으면 불러온 뒤 채워짐 (폭 0 이면 코드 도형으로 그림)
-export const MON_IMG = { slime: sprite(1, 1, () => {}) };
+export const MON_IMG = { slime: sprite(1, 1, () => {}), slime_die: sprite(1, 1, () => {}) };
 export const chestTile = sprite(16, 16, (p, g) => g.drawImage(ICON.chest, 0, 0));
 // 플레이어(채굴 로봇) 프레임
 export const minerCache = new Map();
