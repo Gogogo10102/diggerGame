@@ -6,7 +6,7 @@ import { ORE_GEN } from "../core/world.ts";
 import { P } from "../core/player.ts";
 import { S } from "../core/state.ts";
 import { STAT, equipNew, equipToggle, maxFuel, oreMean, recalcStats, say, teleId, worn } from "../core/stats.ts";
-import { CATS, ITEMS, LV_MAX, itemLv, lvCost, lvNext, reqMet } from "../data/items.ts";
+import { CATS, GUN_LV_MAX, ITEMS, LV_MAX, gunUpCost, itemLv, lvCost, lvNext, needMet, reqMet } from "../data/items.ts";
 import { RECIPE_CATS } from "../data/recipes.ts";
 import { saveNow } from "../save/account.ts";
 import { BARS, barValue, isBar, matHave, matName, matTake } from "./furnace.ts";
@@ -101,13 +101,22 @@ export function levelUp(id) {
   else { say(it.name + " Lv." + P.lv[id]); sfx("buy"); }
   saveNow(true, true);
 }
+export function gunUpgrade(id) {
+  const lv = (P.gunLv && P.gunLv[id]) || 1;
+  if (lv >= GUN_LV_MAX) return townFail("최대 강화예요");
+  const c = gunUpCost(id, lv);
+  if (P.money < c) return townFail("돈이 부족합니다 (" + won(c) + " 필요)");
+  P.money -= c; P.gunLv[id] = lv + 1; recalcStats();
+  say(ITEMS[id].name + " Lv." + (lv + 1) + "! 위력 +30%"); sfx("levelup");
+  saveNow(true, true);
+}
 export function buyItem(id) {
   const it = ITEMS[id];
   if (!it) return;
   if (it.cons) {
-    if (P.money < it.cost) return townFail("돈이 부족합니다 (" + won(it.cost) + " 필요)");
+    if (it.powder ? (P.powder || 0) < it.powder : P.money < it.cost) return townFail(it.powder ? "화약 조각이 부족해요 (" + it.powder + "개 필요 · 몬스터를 잡으면 나와요)" : "돈이 부족합니다 (" + won(it.cost) + " 필요)");
     if ((P.inv[id] || 0) >= 99) return townFail("더 들 수 없어요 (최대 99개)");
-    P.money -= it.cost;
+    if (it.powder) P.powder -= it.powder; else P.money -= it.cost;
     P.inv[id] = (P.inv[id] || 0) + 1;
     say(it.name + " 구매! (보유 " + P.inv[id] + "개)"); sfx("buy");
     (S.shopFly = S.shopFly || []).push({ id, t: performance.now() });   // 상점 '내 가방'으로 날아 들어가는 그림 (townUI.ts)
@@ -120,6 +129,7 @@ export function buyItem(id) {
     return levelUp(id);
   }
   if (P.items[id]) {                                // 가진 장비: 장착 (상점 버튼 '장착')
+    if (worn(id) && it.gun) return gunUpgrade(id);   // 무기는 낀 채 또 누르면 강화
     if (worn(id)) return townFail("이미 장착 중이에요");
     const err = equipToggle(id);
     if (err) return townFail(err);
@@ -127,6 +137,7 @@ export function buyItem(id) {
     saveNow(true, true);
     return;
   }
+  if (!needMet(id)) { const n = it.need, a = []; if ((P.year || 1) < n.year) a.push(n.year + "년차 이상"); if (n.bp >= 0 && !(P.bp && P.bp[n.bp])) a.push(LAYERS[n.bp].name + " 보스 설계도"); return townFail("필요: " + a.join(" · ")); }
   if (!reqMet(id)) return townFail(it.req === "robot" ? "먼저 차고에서 로봇을 사야 해요" : ITEMS[it.req].lv ? ITEMS[it.req].name + " 을(를) Lv." + LV_MAX + " 까지 올려야 강화할 수 있어요" : "먼저 " + ITEMS[it.req].name + " 구매 필요");
   if (P.money < it.cost) return townFail("돈이 부족합니다 (" + won(it.cost) + " 필요)");
   P.money -= it.cost;

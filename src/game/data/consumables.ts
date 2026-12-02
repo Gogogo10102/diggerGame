@@ -3,7 +3,7 @@ import "../art/itemIcons.ts";   // 실행 순서 보장: 바로 앞 모듈을 �
 import { ITEM_ICON } from "../art/itemIcons.ts";
 import { ICON, sprite } from "../art/sprites.ts";
 import { STAT } from "../core/stats.ts";
-import { CATS, ITEMS, ROBOT_CATS } from "./items.ts";
+import { CATS, GUNS, ITEMS, ROBOT_CATS } from "./items.ts";
 import { P } from "../core/player.ts";
 import { RECIPE_CATS } from "./recipes.ts";
 
@@ -47,9 +47,10 @@ export const CONS = {
   fuel_s: { name: "소형 연료통", kind: "fuel", frac: 0.3, cost: 400, desc: "연료 30% 즉시 충전" },
   fuel_m: { name: "중형 연료통", kind: "fuel", frac: 0.6, cost: 1000, desc: "연료 60% 즉시 충전" },
   fuel_l: { name: "대형 연료통", kind: "fuel", frac: 1.0, cost: 2000, desc: "연료 100% 즉시 충전" },
-  dyn_s: { name: "다이너마이트", kind: "bomb", rad: 1, cost: 600, desc: "설치 2.5초 후 폭발 · 3x3" },
-  dyn_l: { name: "강력 다이너마이트", kind: "bomb", rad: 2, cost: 2000, desc: "설치 2.5초 후 폭발 · 5x5" },
-  dyn_x: { name: "초강력 폭약", kind: "bomb", rad: 3, cost: 6000, desc: "설치 2.5초 후 폭발 · 7x7" },
+  // 폭탄은 돈으로 못 삼 — 몬스터 전리품 '화약 조각'으로만 만듦 (2026-12-02). 큰 폭탄일수록 한 번에 더 많이 깨지만 개수당 화약은 더 듦
+  dyn_s: { name: "다이너마이트", kind: "bomb", rad: 1, cost: 0, powder: 1, desc: "화약 1 · 설치 2.5초 후 폭발 · 3x3" },
+  dyn_l: { name: "강력 다이너마이트", kind: "bomb", rad: 2, cost: 0, powder: 4, desc: "화약 4 · 설치 2.5초 후 폭발 · 5x5" },
+  dyn_x: { name: "초강력 폭약", kind: "bomb", rad: 3, cost: 0, powder: 9, desc: "화약 9 · 설치 2.5초 후 폭발 · 7x7" },
   recall: { name: "마을 귀환서", kind: "recall", cost: 30000, desc: "읽으면 곧바로 마을로 · 화물은 그대로" },
   medkit: { name: "산소 캔", kind: "heal", frac: 0.5, cost: 3000, desc: "산소 50% 즉시 채움" },   // id 는 세이브 때문에 medkit 그대로 (2026-11-29 구급상자 → 산소 캔)
   sup_w: { name: "나무 지지대", kind: "support", steel: false, cost: 150, desc: "(더 이상 팔지 않음)" },
@@ -61,11 +62,26 @@ export const HOT = ["fuel_s", "fuel_m", "fuel_l", "dyn_s", "dyn_l", "dyn_x", "re
   const ids = [];
   for (const id of HOT) {
     const c = CONS[id];
-    ITEMS[id] = { id, name: c.name, cost: c.cost, desc: c.desc, icon: id, req: null, cons: true };
+    ITEMS[id] = { id, name: c.name, cost: c.cost, desc: c.desc, icon: id, req: null, cons: true, powder: c.powder || 0 };
     ITEM_ICON[id] = ICON[id];
     ids.push(id);
   }
   CATS.push({ name: "소모품", icon: "fuelcan", ids, cons: true });
+}
+// 무기 아이콘 (임시 도트 · 종류별 모양 + 무기 색). 디자인은 나중에 PNG(items/<id>.png)로 갈아끼움
+{
+  const body = (p, c) => { p(2, 8, 11, 3, "#14151f"); p(3, 8, 9, 2, c); p(4, 11, 3, 4, "#14151f"); p(5, 11, 1, 3, "#6b7080"); };
+  const shapes = {
+    bullet: (p, c) => { body(p, c); p(12, 8, 2, 2, "#14151f"); },
+    shotgun: (p, c) => { p(1, 7, 13, 2, "#14151f"); p(1, 10, 13, 2, "#14151f"); p(2, 7, 11, 1, c); p(2, 10, 11, 1, c); p(1, 12, 4, 3, "#8a5a30"); },
+    slow: (p, c) => { body(p, c); p(11, 6, 4, 6, "#7fe0ff"); p(12, 7, 2, 4, "#14151f"); },
+    lob: (p, c) => { p(5, 4, 6, 10, "#14151f"); p(6, 6, 4, 7, c); p(7, 2, 2, 3, "#c9a26b"); p(7, 1, 2, 1, "#ff8a1f"); },
+    chain: (p, c) => { p(6, 1, 4, 14, "#14151f"); for (let i = 0; i < 4; i++) p(5 + (i % 2) * 3, 2 + i * 3, 5, 2, c); },
+    beam: (p, c) => { p(0, 7, 16, 4, "#14151f"); p(1, 8, 14, 2, c); p(2, 11, 4, 4, "#14151f"); p(13, 6, 2, 6, "#7fe0ff"); },
+    missile: (p, c) => { p(3, 6, 10, 5, "#14151f"); p(4, 7, 8, 3, c); p(12, 7, 3, 3, "#ffd34d"); p(1, 5, 3, 7, "#14151f"); p(2, 6, 1, 5, "#8a90a0"); },
+  };
+  ICON.gun = sprite(16, 16, (p) => shapes.bullet(p, "#d6dbea"));
+  for (const id in GUNS) ITEM_ICON[id] = sprite(16, 16, (p) => (shapes[GUNS[id].kind] || shapes.bullet)(p, GUNS[id].col));
 }
 // 상점 탭 (2026-11-28): 장비 칸 분류(CATS)를 상점에서는 묶어서 보여 줌 → 탭 수를 줄임
 //   조명 + 특수 = 기타 · 로봇 본체는 상점에서 빼고 차고에서 삼(update.ts toggleMech)
@@ -73,7 +89,7 @@ export const HOT = ["fuel_s", "fuel_m", "fuel_l", "dyn_s", "dyn_l", "dyn_x", "re
 export const SHOP_TABS = [
   ["곡괭이", "pick", ["pick"]], ["백팩 로켓", "rocket", ["rocket"]], ["톱니", "drill", ["drill"]],
   ["탱크", "fuel", ["fuel"]], ["화물", "crate", ["crate"]], ["엔진", "engine", ["engine"]], ["구동계", "tracks", ["tracks"]],
-  ["기타", "special", ["special", "o2", "lamp"]], ["소모품", "fuelcan", ["fuelcan"]],
+  ["기타", "special", ["special", "o2", "lamp"]], ["무기", "gun", ["gun"]], ["소모품", "fuelcan", ["fuelcan"]],
 ].map(([name, icon, keys]) => {
   const cs = keys.map((k) => CATS.find((c) => c.icon === k));
   return { name, icon, cats: cs, ids: cs.flatMap((c) => c.ids), cons: !!cs[0].cons, slot: cs.length === 1 ? cs[0].slot : null, robot: keys.some((k) => ROBOT_CATS[k]) };

@@ -7,7 +7,7 @@ import { ZOOMS, maxFuel, say, teleId, teleMax, zoomName } from "../core/stats.ts
 import { genWorld } from "../core/world.ts";
 import { ITEMS } from "../data/items.ts";
 import { levelOf, titleName } from "../data/progress.ts";
-import { applyAccount, saveNow, snapshot } from "../save/account.ts";
+import { PRESTIGE_LV, YEAR_MAX, applyAccount, canPrestige, doPrestige, saveNow, snapshot } from "../save/account.ts";
 import { ORE_IDS } from "../save/config.ts";
 import { exportCode } from "../save/transfer.ts";
 import { chunks } from "../systems/floating.ts";
@@ -69,6 +69,7 @@ export function renderMenu(note) {
   if (Math.floor(P.y / T) >= SURF && P.dead <= 0) bs.appendChild(mkBtn("구조 요청 (지상으로)", renderRescue, "del"));
   bs.appendChild(mkBtn("친구와 같이 하기", () => S.mpOpen && S.mpOpen(), "info"));   // 접속 창은 multi.ts (그쪽이 menu.ts 뒤라 S 로 부름)
   bs.appendChild(mkBtn("새 광산 찾기", renderNewMine));
+  bs.appendChild(mkBtn("경력직 환생 (" + P.year + "년차)", renderCareer, P.year < YEAR_MAX && canPrestige() ? "pri" : "info"));
   bs.appendChild(mkBtn("설정", () => renderSettings()));
   fsButton(bs, renderMenu);
   bs.appendChild(mkBtn("저장 코드 내보내기", renderExport, "info"));
@@ -168,6 +169,25 @@ export function rescuePlayer() {
   say("구조됐어요! 다음엔 연료통이나 마을 귀환서(7)를 챙겨 가세요");
   saveNow(true, true);
 }
+// 경력직 환생 (2026-12-02): 돈·장비·레벨·광산을 초기화하고 새 광산에서 N+1년차로. 년차 보너스(수익 ×2씩 · 산소 +20%씩) · 업적 · 도감 · 보스 설계도는 남음
+export function renderCareer() {
+  const root = el("div");
+  root.appendChild(el("h2", null, "경력직 환생"));
+  const y = P.year, max = y >= YEAR_MAX;
+  root.appendChild(el("p", "dim", "지금 " + y + "년차 · 수익 ×" + Math.pow(2, y - 1) + " · 산소 +" + (y - 1) * 20 + "%"));
+  if (max) root.appendChild(el("p", "msg", "최고 년차예요! 더 환생할 수 없어요"));
+  else {
+    root.appendChild(el("p", "dim", "환생하면 " + (y + 1) + "년차: 수익 ×" + Math.pow(2, y) + " · 산소 +" + y * 20 + "% · 더 강한 무기를 살 수 있어요 (무기는 년차 + 그 층 보스 설계도가 필요)"));
+    root.appendChild(el("p", "dim", "사라지는 것: 돈 · 장비 · 소모품 · 창고 · 주괴 · 레벨 · 지금 광산. 남는 것: 년차 보너스 · 업적 · 도감 · 보스 설계도."));
+    const lv = levelOf(S.acct.xp).lv, need = PRESTIGE_LV[y];
+    root.appendChild(el("p", "msg", "필요 레벨 Lv." + need + " (지금 Lv." + lv + ")" + (lv >= need ? " — 환생할 수 있어요" : "")));
+  }
+  const bs = el("div", "btns");
+  if (!max) bs.appendChild(mkBtn("환생하기 (되돌릴 수 없어요)", () => doPrestige(), canPrestige() ? "pri" : "off"));
+  bs.appendChild(mkBtn("뒤로", () => renderMenu(), "back"));
+  root.appendChild(bs);
+  showOv(root);
+}
 export function renderNewMine() {
   const root = el("div");
   root.appendChild(el("h2", null, "새 광산 찾기"));
@@ -187,7 +207,7 @@ export async function newMine() {
   chunks.length = 0;
   genWorld(seed);
   const d = snapshot();
-  d.player = Object.assign({}, d.player, { x: 6 * T + T / 2, y: SURF * T - HH - 1, fuel: maxFuel(), layerMax: 0, facing: 1 });
+  d.player = Object.assign({}, d.player, { x: 6 * T + T / 2, y: SURF * T - HH - 1, fuel: maxFuel(), layerMax: 0, facing: 1, kills: {} });   // 새 광산 = 몬스터도 새로
   applyAccount(d);
   hideOv(); keysReset();
   await saveNow(true, true);

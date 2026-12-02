@@ -1,6 +1,6 @@
 // @ts-nocheck — 원래 한 파일이던 코드를 옮겨 온 상태. 타입을 붙이면서 이 줄을 하나씩 지워 나가세요.
 import "./config.ts";   // 실행 순서 보장: 바로 앞 모듈을 먼저 실행 (docs/decisions.md 참고)
-import { BUILD_COLS, H, SEED, SURF, TILE, W, inTown } from "./config.ts";
+import { BUILD_COLS, H, LAYERS, MINE_COL, SEED, SURF, TILE, W, inTown } from "./config.ts";
 
 // =====================================================================
 //  월드 생성 (시드 기반)
@@ -65,7 +65,7 @@ export const SHELL_STONE = { 10: 0.2, 11: 0.35, 30: 0.3, 31: 0.5 };             
 // =====================================================================
 export const CH = 32, CW = Math.ceil(W / CH), CHN = Math.ceil(H / CH);
 export const genMask = new Uint8Array(CW * CHN);   // 만들어진 구역 = 1
-export const WGEN = { seed: SEED, bands: [], feat: new Map(), caveOff: false };   // caveOff: 테스트에서 굴을 직접 만들 때만 끔
+export const WGEN = { seed: SEED, bands: [], feat: new Map(), caveOff: false, plan: null };   // caveOff: 테스트에서 굴을 직접 만들 때만 끔
 export const PREGEN = { cx: 2, cy: 14 };           // 시작할 때 미리 만드는 범위(구역 수): 마을과 그 아래 448m
 export const hash32 = (a, b, c, d) => {
   let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be59b, 0xc2b2ae35) ^ Math.imul(c + 0x27d4eb2f, 0x165667b1) ^ Math.imul(d + 0x7f4a7c15, 0x27d4eb2d);
@@ -141,7 +141,7 @@ export function chunkFeatures(cx, cy) {
 export const CAVE_TOP = SURF + 12;                 // 이보다 얕은 곳엔 동굴 없음 (마을·지표 근처 보호)
 export function chunkCaves(cx, cy) {
   const rng = mulberry32(hash32(WGEN.seed, cx, cy, 0xca7e)), caves = [];
-  if (WGEN.caveOff) return caves;
+  if (WGEN.caveOff || WGEN.plan) return caves;      // 설계된 동굴(planCaves)을 쓰면 예전 무작위 동굴은 안 만듦
   const y0 = Math.max(CAVE_TOP, cy * CH + 2), y1 = Math.min(H - 6, cy * CH + CH - 3);
   if (y0 > y1) return caves;
   const d = (y0 - SURF);
@@ -185,6 +185,96 @@ export function chunkCaves(cx, cy) {
     caves.push({ cells, ores });
   }
   return caves;
+}
+
+
+// =====================================================================
+//  동굴 설계 (2026-12-02 동굴 탐험 개편, docs/decisions.md)
+//   지층 하나 = 한 장(章): 가로로 긴 동굴 길(pass)이 S자로 이어지고, 마지막은 보스 방. 길 사이 폭 전체에 '폭탄 전용 바위 띠(slab)'.
+//   - 뚫을 수 없는 칸은 없음: 바위 띠는 폭탄으로 깨면 됨 → 몬스터를 피해 곧장 파고 내려가도 폭탄(= 몬스터 전리품)이 든다.
+//   - 보스 방 출구는 돌 마개(gate) → 보스를 잡으면 열림. 흙·광맥은 그대로.
+//   설계는 (시드)만으로 정해지고 구역(chunk)은 자기 칸만 칠함 → 어떤 순서로 만들어도 같은 모양.
+// =====================================================================
+export const LAYER_MON = [["slime", "bat"], ["worm", "toad"], ["spider", "gasbug"], ["wisp", "turtle"], ["lizard", "snail"], ["jelly", "crystalgolem"], ["trilobite", "bonethrower"], ["tentacle", "eye"]];
+export const LAYER_BOSS = ["kingslime", "mudgolem", "spiderqueen", "coreguard", "lavagolem", "hydra", "dragon", "voidheart"];
+export const FLYING_MON = { bat: 1, wisp: 1, jelly: 1, eye: 1 };   // 공중에 떠 있는 종류 (나머지는 바닥)
+export const SLAB_THICK = (li) => 5 + li;                           // 바위 띠 두께(칸) = 지름길에 드는 폭탄 수(작은 폭탄 기준, 지층이 깊을수록 두꺼움)
+const vnoise = (seed, a, b, x) => {                                 // 매끈한 0~1 값 잡음 (4칸마다 새 값)
+  const i = Math.floor(x / 4), f = x / 4 - i, u = f * f * (3 - 2 * f);
+  const h = (n) => hash32(seed, a, b, n) / 4294967296;
+  return h(i) * (1 - u) + h(i + 1) * u;
+};
+export function planCaves(seed) {
+  const rng = mulberry32((seed ^ 0xca7e51) | 0), passes = [], slabs = [], shafts = [], gates = [], spawns = [];
+  const last = LAYERS.length - 1, entrance = { x: MINE_COL + 9, r0: SURF, r1: SURF + 19 };
+  let curX = entrance.x, dir = 1, nextTop = SURF + 18, key = 0, prevBot = null, prevX = curX;   // nextTop = 다음 길 중심 행의 최소값
+  const room = (x, d) => Math.max(0, d > 0 ? W - 24 - x : x - 24);
+  for (let li = 0; li <= last; li++) {
+    const rEnd = (li < last ? SURF + LAYERS[li + 1].from : H - 10) - 1;
+    const sl = SLAB_THICK(li);
+    let yc = Math.max(nextTop, SURF + LAYERS[li].from + 6);
+    const regular = Math.max(0, Math.floor((rEnd - 12 - yc) / (sl + 19)));   // 보스 방 앞의 일반 길 수 (깊은 지층일수록 많음)
+    for (let k = 0; k <= regular; k++) {
+      const boss = k === regular, id = passes.length;
+      let p;
+      if (!boss) {
+        const len = 90 + ((rng() * 60) | 0), d = room(curX, dir) >= 50 ? dir : -dir;
+        dir = d;
+        const x1 = Math.max(24, Math.min(W - 24, curX + dir * Math.min(len, room(curX, dir))));
+        p = { id, li, k, boss: false, x0: curX, x1, yc, dir, top: yc - 5, bot: yc + 5 };
+      } else {
+        const ax = Math.max(26, Math.min(W - 26, curX)), half = 22;
+        p = { id, li, k, boss: true, x0: ax - half, x1: ax + half, yc, dir, top: yc - 7, bot: yc + 7, ax };
+      }
+      if (prevBot !== null) {                                       // 앞 길의 출구 → 이 길의 입구: 세로 굴 + 사이에 바위 띠
+        shafts.push({ x: prevX, r0: prevBot - 6, r1: p.top + 3, w: 4 });   // 길 한가운데부터 시작 (끝쪽은 바닥이 올라와 비는 칸이 생김)
+      }
+      passes.push(p);
+      if (!boss) {                                                  // 일반 길 몬스터: 길이를 나눠 바닥(또는 공중)에 둠
+        const n = 3 + (li >> 1) + (k > 0 ? 1 : 0), a = Math.min(p.x0, p.x1), b = Math.max(p.x0, p.x1), span = b - a - 30;
+        for (let j = 0; j < n; j++) {
+          const type = LAYER_MON[li][rng() < 0.55 ? 0 : 1], x = Math.round(a + 18 + (j + 0.2 + rng() * 0.6) * span / n);
+          spawns.push({ key: key++, c: x, p: id, type, boss: false, li });
+        }
+      } else {
+        spawns.push({ key: "b" + li, c: p.ax, p: id, type: LAYER_BOSS[li], boss: true, li });
+      }
+      // 이 길의 출구(끝 쪽) 위치와 다음 길 시작 행
+      const exitX = boss ? Math.max(24, Math.min(W - 24, p.ax + (p.ax < W / 2 ? 17 : -17))) : p.x1 - p.dir * 3;
+      prevBot = p.bot; prevX = exitX;
+      const gap = 4 + ((rng() * 4) | 0);
+      slabs.push({ r0: p.bot + 4, r1: p.bot + 3 + sl, li, boss });
+      if (boss) {
+        if (li < last) gates.push({ li, x: exitX, r0: p.bot + 1, r1: p.bot + 3 });   // 돌 마개 (보스를 잡으면 열림)
+        curX = exitX; dir = curX < W / 2 ? 1 : -1;
+        nextTop = p.bot + sl + 12 + gap;
+      } else {
+        curX = exitX; dir = -p.dir;
+        yc = p.yc + sl + 12 + gap + 1;
+      }
+    }
+  }
+  // 마지막 지층의 보스 방 아래는 더 없음 → 마지막 띠 지우기
+  slabs.pop();
+  const plan = { passes, slabs, shafts, gates, spawns, entrance };
+  // 지층 마지막 보스 방 아래 굴은 마지막 지층 제외 → shafts 는 길 사이만 (위에서 prevBot 로 만들었으니 보스→다음 지층 첫 길도 포함)
+  return plan;
+}
+// 길 한 줄의 열 x 에서 빈 곳 [위, 아래] (행). 없으면 null. 천장·바닥이 완만하게 출렁이고 끝은 둥글게 좁아짐
+export function passSpan(p, x) {
+  const a = Math.min(p.x0, p.x1), b = Math.max(p.x0, p.x1);
+  if (x < a || x > b) return null;
+  if (p.boss) { const e = Math.min(x - a, b - x); return [p.top + (e < 2 ? 3 - e : 0), p.bot]; }
+  const e = Math.min(x - a, b - x), seed = WGEN.seed;
+  let hu = 2 + Math.round(2.4 * vnoise(seed, p.id, 1, x)), hd = 2 + Math.round(2.4 * vnoise(seed, p.id, 2, x));
+  if (e < 3) { hu = Math.min(hu, e); hd = Math.min(hd, e + 1); }
+  if (hu <= 0 && hd <= 0) return null;
+  return [p.yc - hu, p.yc + hd];
+}
+// 몬스터를 세울 행 (바닥 위 빈 칸)
+export function spawnRow(sp) {
+  const p = WGEN.plan.passes[sp.p], sv = passSpan(p, sp.c) || [p.yc, p.yc];
+  return FLYING_MON[sp.type] ? Math.round((sv[0] + sv[1]) / 2) : sv[1];
 }
 
 // ---- 보물 상자 ----
@@ -255,6 +345,29 @@ export function genChunk(cx, cy) {
       if (!gap) putStone(r * W + c, c, r);
     }
   }
+  const pl = WGEN.plan;
+  if (pl) {
+    for (const sb of pl.slabs) {                                                              // 폭탄 전용 바위 띠: 폭 전체
+      for (let r = Math.max(y0, sb.r0); r <= Math.min(y1 - 1, sb.r1); r++) for (let c = Math.max(1, x0); c < Math.min(W - 1, x1); c++) {
+        const v = tiles[r * W + c];
+        if (v !== 7) tiles[r * W + c] = 12;                                              // 자연 구멍(0)도 메움
+      }
+    }
+    const carve = (c, r) => { if (c >= x0 && c < x1 && r >= y0 && r < y1 && c > 0 && c < W - 1 && tiles[r * W + c] !== 7) tiles[r * W + c] = 0; };
+    const e = pl.entrance;
+    for (let r = e.r0; r <= e.r1; r++) for (let c = e.x; c < e.x + 4; c++) if (r >= SURF && !inTown(c)) carve(c, r);
+    for (const p of pl.passes) {
+      if (p.bot < y0 - 2 || p.top > y1 + 2) continue;
+      for (let c = Math.max(x0, Math.min(p.x0, p.x1)); c < Math.min(x1, Math.max(p.x0, p.x1) + 1); c++) {
+        const sp = passSpan(p, c);
+        if (sp) for (let r = Math.max(y0, sp[0]); r <= Math.min(y1 - 1, sp[1]); r++) carve(c, r);
+      }
+    }
+    for (const sh of pl.shafts) for (let r = Math.max(y0, sh.r0); r <= Math.min(y1 - 1, sh.r1); r++) for (let c = sh.x - 1; c < sh.x - 1 + sh.w; c++) carve(c, r);
+    for (const g of pl.gates) for (let r = Math.max(y0, g.r0); r <= Math.min(y1 - 1, g.r1); r++) for (let c = g.x - 1; c < g.x + 3; c++) {   // 돌 마개
+      if (c >= x0 && c < x1 && tiles[r * W + c] === 0) tiles[r * W + c] = 12;
+    }
+  }
   for (const f of near) for (const cv of f.caves) for (const [x, y] of cv.cells) {          // 동굴 파기 (암반은 남김)
     if (inside(x, y) && tiles[y * W + x] !== 7) tiles[y * W + x] = 0;
   }
@@ -289,7 +402,7 @@ export function ensureRect(c0, r0, c1, r1) {
 export const ensureAround = (c, r) => ensureRect(c - 2 * CH, r - 2 * CH, c + 2 * CH, r + 2 * CH);
 // 시드로 월드를 새로 시작 (계정마다 시드가 달라서 다른 월드). 마을 근처만 바로 만들고 나머지는 다가가면 생성
 export function genWorld(seed) {
-  WGEN.seed = seed | 0; WGEN.bands = makeBands(WGEN.seed); WGEN.feat.clear();
+  WGEN.seed = seed | 0; WGEN.plan = WGEN.caveOff ? null : planCaves(WGEN.seed); WGEN.bands = WGEN.plan ? [] : makeBands(WGEN.seed); WGEN.feat.clear();
   tiles.fill(0); baseTiles.fill(0); genMask.fill(0);
   ensureRect(0, 0, PREGEN.cx * CH - 1, PREGEN.cy * CH - 1);
   resetSeen();

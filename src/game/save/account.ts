@@ -3,11 +3,13 @@ import "./worldSave.ts";   // 실행 순서 보장: 바로 앞 모듈을 먼저 
 import { BUILD_COLS, B_CRAFT, B_FURN, B_SHOP, H, HH, LAYERS, MINE_COL, SURF, T, TILE, W, inB } from "../core/config.ts";
 import { P } from "../core/player.ts";
 import { S } from "../core/state.ts";
-import { FUEL_BASE, SLOT_OF, bannerQ, bombs, flashes, floaters, maxFuel, maxHp, parts, recalcStats, say, teleId } from "../core/stats.ts";
+import { sfx } from "../core/sound.ts";
+import { FUEL_BASE, SLOT_OF, bannerQ, pushBanner, bombs, flashes, floaters, maxFuel, maxHp, parts, recalcStats, say, teleId } from "../core/stats.ts";
 import { fixFoundation, genWorld, legacySeen, regenT, rub, rubSet, warn } from "../core/world.ts";
 import { HOT } from "../data/consumables.ts";
-import { ITEMS, LV_MAX } from "../data/items.ts";
-import { checkQuests, initProgress } from "../data/progress.ts";
+import { GUNS, GUN_LV_MAX, ITEMS, LV_MAX, START_GUN } from "../data/items.ts";
+import { clearMonsters } from "../systems/combat.ts";
+import { checkQuests, initProgress, levelOf } from "../data/progress.ts";
 import { SAVE_VER } from "./config.ts";
 import { MINER_MAX } from "../systems/town.ts";
 import { decodeRLE, decodeSeen, decodeWorld, encodeRLE, encodeSeen, encodeWorld } from "./worldSave.ts";
@@ -30,7 +32,7 @@ export function snapshot() {
   return withChunksSettled(() => ({
     ver: SAVE_VER, id: S.acct.id, name: S.acct.name, created: S.acct.created, updated: Date.now(),
     seed: S.acct.seed, playTime: Math.floor(S.acct.playTime), stats: S.acct.stats,
-    player: { ts: T, x: P.x, y: P.y, fuel: P.fuel, hp: P.hp, tele: P.tele, made: P.made, money: P.money, cargo: P.cargo, stash: P.stash, bars: P.bars, inv: P.inv, items: P.items, eq: P.eq, off: P.off, lv: P.lv, miners: P.miners, minerAt: P.minerAt, minerFrac: P.minerFrac, layerMax: P.layerMax, facing: P.facing, mech: !!P.mech },
+    player: { ts: T, x: P.x, y: P.y, fuel: P.fuel, hp: P.hp, tele: P.tele, made: P.made, money: P.money, cargo: P.cargo, stash: P.stash, bars: P.bars, inv: P.inv, items: P.items, eq: P.eq, off: P.off, lv: P.lv, miners: P.miners, minerAt: P.minerAt, minerFrac: P.minerFrac, layerMax: P.layerMax, facing: P.facing, mech: !!P.mech, year: P.year, bp: P.bp, kills: P.kills, gunLv: P.gunLv, powder: P.powder },
     settings: { showHelp: S.showHelp, miniOn: S.miniOn === undefined ? null : S.miniOn, hotSize: S.hotSize === undefined ? null : S.hotSize },
     world: encodeWorld(),
     stones: 1, worldV: 2,
@@ -76,7 +78,7 @@ export function applyAccount(d) {
   warn.fill(0); floatT.fill(0); chunks.length = 0; drops.length = 0; debrisT.fill(0); debrisList.length = 0; dust.length = 0; S.floatScanT = 0; S.unstable = []; S.graceT = 6; S.cavWarn = 0; S.scanT = 0;     // 불러온 직후 잠깐은 붕괴 유예
   P.items = {};
   for (const id in (pl.items || {})) if (ITEMS[id] && pl.items[id]) P.items[id] = true;   // 모르는 아이템은 무시
-  P.items[START_ROCKET] = true;                                   // 사다리를 없애서(2026-11-29) 모두에게 낡은 백팩 로켓 (옛 세이브 포함)
+  P.items[START_ROCKET] = true; P.items[START_GUN] = true;      // 모두에게 낡은 로켓 + 권총 (2026-12-02)                                   // 사다리를 없애서(2026-11-29) 모두에게 낡은 백팩 로켓 (옛 세이브 포함)
   P.eq = {};                                                       // 장비 칸에 낀 것 (예전 세이브엔 없음 → 칸마다 가장 높은 단계)
   for (const k in (pl.eq || {})) { const id = pl.eq[k]; if (id === "" || (P.items[id] && SLOT_OF[id] && SLOT_OF[id].icon === k)) P.eq[k] = id; }
   P.off = {};                                                      // 빼 둔 특수·제작 장비
@@ -87,6 +89,12 @@ export function applyAccount(d) {
   if (pl.mech === undefined) { P.items.robot = true; P.mech = true; }
   else P.mech = !!pl.mech && !!P.items.robot;
   P.climbing = false; S.rocketOn = false; S.thrustOn = false;
+  P.year = Math.max(1, Math.min(YEAR_MAX, Math.floor(Number(pl.year) || 1)));       // 경력 년차 · 보스 설계도 · 잡은 몬스터 · 무기 강화 · 화약 (2026-12-02, 옛 세이브는 기본값)
+  P.bp = {}; if (pl.bp && typeof pl.bp === "object") for (const k in pl.bp) if (pl.bp[k] && k >= 0 && k < LAYERS.length) P.bp[k] = 1;
+  P.kills = {}; if (pl.kills && typeof pl.kills === "object") for (const k in pl.kills) if (pl.kills[k]) P.kills[k] = 1;
+  P.gunLv = {}; if (pl.gunLv && typeof pl.gunLv === "object") for (const k in pl.gunLv) if (GUNS[k]) P.gunLv[k] = Math.max(1, Math.min(GUN_LV_MAX, Math.floor(Number(pl.gunLv[k]) || 1)));
+  P.powder = Math.max(0, Math.floor(Number(pl.powder) || 0));
+  clearMonsters();
   recalcStats();
   P.money = Math.max(0, Math.floor(Number(pl.money) || 0));
   P.cargo = {};
@@ -160,6 +168,22 @@ export function applyAccount(d) {
   if (regenWorld) say("맵이 넓어져서 광산을 새로 만들었어요 (돈·장비·업적은 그대로)");
 }
 
+export const YEAR_MAX = 5;
+export const PRESTIGE_LV = [0, 15, 28, 40, 52, 0];                 // 환생해서 (인덱스+1)년차가 되려면 필요한 광부 레벨 (MAX_LV 60 안에서)
+export const canPrestige = () => !!S.acct && P.year < YEAR_MAX && levelOf(S.acct.xp).lv >= PRESTIGE_LV[P.year];
+// 환생: 새 시드의 새 광산 · 돈 장비 소모품 창고 주괴 레벨 초기화. 년차 · 설계도 · 업적 · 도감(통계) · 칭호 · 캐릭터는 남김
+export async function doPrestige() {
+  if (!canPrestige()) return;
+  const old = S.acct, year = P.year + 1, bp = { ...P.bp };
+  const d = newAccountData(old.name);
+  Object.assign(d, { id: old.id, created: old.created, playTime: old.playTime, mineNo: Math.min(9999, (old.mineNo || 1) + 1), stats: old.stats, quest: old.quest, title: old.title, tut: TUT_STEPS.length, char: S.charId || "yellow", chars: old.chars || [], xp: 0 });
+  d.player = Object.assign({}, d.player, { year, bp, kills: {}, gunLv: {}, powder: 0 });
+  d.settings = { showHelp: S.showHelp, miniOn: S.miniOn === undefined ? null : S.miniOn, hotSize: S.hotSize === undefined ? null : S.hotSize };
+  await SaveStore.save(d);
+  enterGame(d);
+  pushBanner(year + "년차 시작!", "수익 ×" + Math.pow(2, year - 1) + " · 산소 +" + (year - 1) * 20 + "% · 새 광산에서 다시 시작해요", null, "#ffd34d");
+  sfx("levelup");
+}
 export const START_ROCKET = "rocket0";                            // 새 광부는 낡은 백팩 로켓을 메고 시작 (2026-11-29 사다리 대신)
 export function newAccountData(name) {
   const seed = ((Math.random() * 2147483647) | 0) || 1;

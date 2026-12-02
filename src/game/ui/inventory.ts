@@ -28,7 +28,7 @@ import { closeMenu } from "./menu.ts";
 import { el, mkBtn, showOv } from "./overlay.ts";
 
 // 장비 칸 능력치 짧은 이름 (칸 아래 작은 글씨)
-const FX_NAME_INV = { pick: "곡괭이 채굴력", drill: "톱니 채굴력", fuel: "최대 연료", cargo: "화물칸", thrust: "로봇 추진력", speed: "로봇 이동 속도", light: "시야", rocket: "로켓 추진력" };
+const FX_NAME_INV = { pick: "곡괭이 채굴력", drill: "톱니 채굴력", fuel: "최대 연료", cargo: "화물칸", thrust: "로봇 추진력", speed: "로봇 이동 속도", light: "시야", rocket: "로켓 추진력", gun: "무기 위력(초당)" };
 const FX_SHORT = (k) => ({ pick: "채굴력", drill: "채굴력", fuel: "연료", cargo: "화물칸", thrust: "추진력", speed: "속도", light: "시야", rocket: "추진력" }[k] || "");
 // ---- 인벤토리 (2026-11-28 다시 만듦): PC = A(왼쪽 캐릭터 + 장비 칸 · 오른쪽 큰 칸 + 단축 9칸) / 휴대폰 세로 = D(장비 한 줄 · 5열 칸 · 아래 탭) ----
 //  칸 하나 = 마인크래프트처럼 아이콘 + 오른쪽 아래 개수. 창고·화물·주괴는 위(휴대폰은 아래) 탭으로
@@ -147,7 +147,7 @@ export function renderInventory(note) {
     };
     if (tierWise) {                                                  // 장비 칸: 하나만 고름 (각 장비의 고유 값)
       const cur = slotItem(cat), k = cat.slot;
-      const base = { pick: "기본 곡괭이", rocket: "안 씀 (못 날아요)" }[cat.icon] || "기본";
+      const base = { pick: "기본 곡괭이", rocket: "안 씀 (못 날아요)", gun: "맨손 (공격 안 함)" }[cat.icon] || "기본";
       card(ICON[cat.icon === "fuel" ? "fuel" : cat.icon] || ICON.chest, base, k === "rocket" ? "날 수 없음" : FX_NAME_INV[k] + " " + fxNum(k, SLOT_BASE[k]),
         !cur ? mkBtn("장착 중", () => {}, "mini off") : mkBtn("장착", () => after(equipSlot(cat, null), base + "(으)로 바꿨어요"), "mini"));
       for (const id of cat.ids) {
