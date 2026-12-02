@@ -216,7 +216,7 @@ export function planCaves(seed) {
   const last = LAYERS.length - 1, entrance = { x: MINE_COL + 9, r0: SURF, r1: SURF + 19 };
   let curX = entrance.x, dir = 1, cursor = SURF + 14, key = 0, prevExit = null;   // cursor = 다음 덩어리가 시작할 수 있는 첫 행
   const room = (x, d) => Math.max(0, d > 0 ? W - 24 - x : x - 24);
-  const EXT = 10, LANE = 19;                                       // 길 하나가 차지하는 위아래 반폭 · 줄 사이 간격
+  const EXT = 16, LANE = 28;                                       // 길 하나가 차지하는 위아래 반폭 · 줄 사이 간격
   const clampX = (x) => Math.max(24, Math.min(W - 24, x));
   for (let li = 0; li <= last; li++) {
     const rEnd = (li < last ? SURF + LAYERS[li + 1].from : H - 10) - 1;
@@ -236,10 +236,31 @@ export function planCaves(seed) {
         const sx = j === 0 ? x0 : clampX(x0 + dir * (3 + ((rng() * 10) | 0))), ex = j === 0 ? x1 : clampX(x1 - dir * ((rng() * 12) | 0));
         const p = { id, li, k: g, lane: j, boss: false, x0: sx, x1: ex, yc, dir, drop: j === 0 ? drop : Math.max(3, drop + ((rng() * 5 - 2) | 0)), amp, top: yc - EXT, bot: yc + drop + amp + EXT };
         p.bot = yc + p.drop + EXT; passes.push(p); lane.push(p);
-        const n = 3 + (li >> 1), a = Math.min(p.x0, p.x1), b = Math.max(p.x0, p.x1), span = b - a - 30;   // 줄마다 몬스터를 길이로 나눠 둠
-        for (let q = 0; q < n; q++) {
-          const type = LAYER_MON[li][rng() < 0.55 ? 0 : 1], x = Math.round(a + 18 + (q + 0.2 + rng() * 0.6) * span / n);
-          spawns.push({ key: key++, c: x, p: id, type, boss: false, li });
+        // 길 안의 지형: 허공에 뜬 흙 발판(ledge) → 위·아래 여러 층의 길, 몬스터도 층마다 / 천장이 높이 솟은 곳(pocket)에서는 위에서 떨어짐
+        const a = Math.min(p.x0, p.x1), b = Math.max(p.x0, p.x1);
+        p.ledges = [];
+        for (let x = a + 14; x < b - 14; x += 4 + ((rng() * 6) | 0)) {
+          const sv = passSpan(p, x); if (!sv || sv[1] - sv[0] < 10 || rng() < 0.15) continue;
+          const len = 6 + ((rng() * 9) | 0), th = 1 + ((rng() * 2) | 0), lo = sv[0] + 4, hi = sv[1] - 4 - th;
+          if (hi < lo) continue;
+          const tall = hi - lo >= 9 && rng() < 0.65;                                       // 높은 곳은 두 층(위·아래 발판이 어긋나게)
+          const rows = tall ? [lo + ((rng() * 3) | 0), hi - ((rng() * 3) | 0)] : [lo + ((rng() * (hi - lo + 1)) | 0)];
+          rows.forEach((r, q) => { const sx = x + q * (3 + ((rng() * 4) | 0)); p.ledges.push({ x0: sx, x1: Math.min(b - 12, sx + len), r, th }); });
+          x += len;
+        }
+        const mon = () => LAYER_MON[li][rng() < 0.55 ? 0 : 1];
+        const n = 4 + (li >> 1), span = b - a - 30;
+        for (let q = 0; q < n; q++) spawns.push({ key: key++, c: Math.round(a + 18 + (q + 0.2 + rng() * 0.6) * span / n), p: id, type: mon(), boss: false, li });   // 바닥
+        for (const L of p.ledges) if (rng() < 0.75) {                                          // 발판 위
+          const type = mon(), c = (L.x0 + L.x1) >> 1;
+          spawns.push({ key: key++, c, p: id, type, boss: false, li, r: FLYING_MON[type] ? L.r - 3 : L.r - 1 });
+        }
+        for (let x = a + 24; x < b - 24; x += 9) {                                              // 높이 솟은 천장 틈
+          const sv = passSpan(p, x), base = passSpan(p, x + 7);
+          if (!sv || !base || base[0] - sv[0] < 4 || rng() < 0.35) continue;
+          const type = mon();
+          spawns.push({ key: key++, c: x, p: id, type, boss: false, li, r: sv[0] + 1 });        // 천장 근처 → 날지 못하면 떨어짐
+          x += 12;
         }
       }
       if (li === 0 && g === 0) entrance.r1 = centerY(lane[0], lane[0].x0 + dir * 3) + 1;   // 입구 굴은 첫 길까지
@@ -280,7 +301,8 @@ export function passSpan(p, x) {
   if (p.boss) { const e = Math.min(x - a, b - x); return [p.top + (e < 2 ? 3 - e : 0), p.bot]; }
   const e = Math.min(x - a, b - x), seed = WGEN.seed, cy = centerY(p, x);
   const bulge = vnoise(seed, p.id, 5, x * 0.22) > 0.74 ? 2 : 0;       // 가끔 넓은 방
-  let hu = 2 + Math.round(3 * vnoise(seed, p.id, 1, x * 0.8)) + bulge, hd = 2 + Math.round(3 * vnoise(seed, p.id, 2, x * 0.8)) + bulge;
+  const pocket = vnoise(seed, p.id, 6, x * 0.2) > 0.7 ? 4 : 0;        // 천장이 높이 솟은 틈 (위에서 몬스터가 내려옴)
+  let hu = 3 + Math.round(3.5 * vnoise(seed, p.id, 1, x * 0.8)) + bulge + pocket, hd = 3 + Math.round(3.5 * vnoise(seed, p.id, 2, x * 0.8)) + bulge;
   if (e < 3) { hu = Math.min(hu, e); hd = Math.min(hd, e + 1); }
   if (hu <= 0 && hd <= 0) return null;
   return [cy - hu, cy + hd];
@@ -376,6 +398,10 @@ export function genChunk(cx, cy) {
         const sp = passSpan(p, c);
         if (sp) for (let r = Math.max(y0, sp[0]); r <= Math.min(y1 - 1, sp[1]); r++) carve(c, r);
       }
+    }
+    for (const p of pl.passes) if (p.ledges) for (const L of p.ledges) {                       // 허공 발판: 길 안 빈칸을 흙으로 (세로 굴은 아래에서 다시 뚫음)
+      if (L.x1 < x0 || L.x0 >= x1) continue;
+      for (let r = Math.max(y0, L.r); r < Math.min(y1, L.r + L.th); r++) for (let c = Math.max(x0, L.x0); c < Math.min(x1, L.x1); c++) if (tiles[r * W + c] === 0) tiles[r * W + c] = 1;
     }
     for (const sh of pl.shafts) for (let r = Math.max(y0, sh.r0); r <= Math.min(y1 - 1, sh.r1); r++) for (let c = sh.x - 1; c < sh.x - 1 + sh.w; c++) carve(c, r);
     for (const g of pl.gates) for (let r = Math.max(y0, g.r0); r <= Math.min(y1 - 1, g.r1); r++) for (let c = g.x - 1; c < g.x + 3; c++) {   // 돌 마개
