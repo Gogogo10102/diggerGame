@@ -6,6 +6,10 @@ import { S } from "../core/state.ts";
 import { ATTR_COL, ATTR_NAME, beams, corpses, eshots, gunNow, mons, pshots, zones } from "../systems/combat.ts";
 import { ctx, txt } from "./util.ts";
 import { MON_IMG } from "../art/sprites.ts";
+import { ITEM_ICON } from "../art/itemIcons.ts";
+import { STAT } from "../core/stats.ts";
+// 무기 그림 속 총구 방향(라디안, 0 = 오른쪽 · 음수 = 위로). 새 그림을 넣으면 여기도 맞출 것
+const GUN_BASE = { gun0: -0.3, gun1: 0.05, gun2: -0.85, gun3: -0.85, gun6: 0, gun7: 0.78, gun8: -0.78 };
 
 // =====================================================================
 //  몬스터 · 탄 · 위험 표시 그리기 (2026-12-02). 모양은 임시(도형) — 디자인은 나중에 PNG 로 갈아끼움
@@ -115,7 +119,16 @@ export function drawCombat(camX, camY, vw, vh) {
   // 내 무기: 몸 옆에 작은 총 (조준 방향)
   const g = gunNow();
   if (g && P.dead <= 0 && Math.floor(P.y / T) >= SURF && !P.mech) {
-    const a = S.fireBlink > 0 || S.aimA !== undefined ? (S.aimA || 0) : 0, x = P.x - camX, y = P.y - camY - 2;
+    const a = S.fireBlink > 0 || S.aimA !== undefined ? (S.aimA || 0) : 0, x = P.x - camX, y = P.y - camY - 2, gid = STAT.gunId;
+    const art = GUN_BASE[gid] !== undefined && ITEM_ICON[gid];
+    if (art) {                                                         // PixelLab 무기 그림: 총구 방향(그림 속 각도 GUN_BASE)을 조준 방향에 맞춰 돌림
+      const base = GUN_BASE[gid], left = Math.cos(a) < 0;
+      ctx.save(); ctx.translate(x + Math.cos(a) * 11, y + Math.sin(a) * 11); ctx.imageSmoothingEnabled = false;
+      ctx.rotate(left ? a - (Math.PI - base) : a - base); if (left) ctx.scale(-1, 1);
+      ctx.drawImage(art, -art.width / 2, -art.height / 2); ctx.restore();
+      if (S.fireBlink > 0) { ctx.fillStyle = "#ffe066"; ctx.beginPath(); ctx.arc(x + Math.cos(a) * 28, y + Math.sin(a) * 28, 6, 0, 6.283); ctx.fill(); }
+      return;
+    }
     ctx.save(); ctx.translate(x, y);
     const flip = Math.cos(a) < 0; ctx.rotate(flip ? a - Math.PI : a); if (flip) ctx.scale(-1, 1); ctx.scale(1, 1);
     ctx.fillStyle = "#14151f"; ctx.fillRect(4, -4, 22, 8); ctx.fillStyle = g.col; ctx.fillRect(6, -3, 18, 5); ctx.fillStyle = "#6b7080"; ctx.fillRect(4, 2, 6, 6);
