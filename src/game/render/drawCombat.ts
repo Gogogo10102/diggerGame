@@ -5,6 +5,7 @@ import { P } from "../core/player.ts";
 import { S } from "../core/state.ts";
 import { ATTR_COL, ATTR_NAME, beams, eshots, gunNow, mons, pshots, zones } from "../systems/combat.ts";
 import { ctx, txt } from "./util.ts";
+import { MON_IMG } from "../art/sprites.ts";
 
 // =====================================================================
 //  몬스터 · 탄 · 위험 표시 그리기 (2026-12-02). 모양은 임시(도형) — 디자인은 나중에 PNG 로 갈아끼움
@@ -60,6 +61,15 @@ function drawMon(m, camX, camY) {
       for (let k = 0; k < 3; k++) rect(-w / 2 + 6 + k * (w / 3.2), -h / 2 + 4, 6, 6, c1); break;
     }
     default: {                                                         // blob
+      const img = MON_IMG[m.type === "slimelet" || m.type === "kingslime" ? "slime" : m.type];
+      if (img && img.width > 1) {                                      // PixelLab 그림 (몸통 폭 약 22px → 칸 폭에 맞춰 0.5배 단위로 키움)
+        const k = Math.max(1, Math.round(w / 22 * 2) / 2), sq = 1 + 0.05 * Math.sin(S.animT * 6 + m.t * 4);
+        ctx.imageSmoothingEnabled = false;
+        if (hurt && "filter" in ctx) ctx.filter = "brightness(3)"; else if (m.slowT > 0 && "filter" in ctx) ctx.filter = "hue-rotate(150deg)";
+        ctx.translate(x, y + h / 2); ctx.scale(1, sq);                  // 바닥선 고정, 위로만 늘었다 줄었다
+        ctx.drawImage(img, Math.round(-15.5 * k), Math.round(-26 * k), Math.round(img.width * k), Math.round(img.height * k));
+        break;
+      }
       const sq = 1 + 0.08 * Math.sin(S.animT * 6 + m.t * 4);
       ctx.fillStyle = body; ctx.beginPath(); ctx.ellipse(x, y + h * 0.1, w / 2 * sq, h / 2 * (2 - sq) * 0.95, 0, 0, 6.283); ctx.fill();
       ctx.fillStyle = hurt ? "#fff" : c1; ctx.fillRect(x - w / 2 + 4, y + h / 2 - 8, w - 8, 6);

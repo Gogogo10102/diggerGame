@@ -6,7 +6,7 @@
 //  - 그림을 바꾸려면: PNG를 수정해서 같은 경로에 덮어쓰기 → 새로고침. 크기는 원래와 달라도 됩니다.
 //  - 새 PNG를 추가했다면 manifest.json 에도 경로를 넣어 주세요 (npm run assets:manifest).
 // =====================================================================
-import { ICON, oreIcon, ORE_SPR, dirtTiles, backTiles, grassTiles, decoTiles, hardTiles, stoneTiles, cracks, bedrock, sunImg, cloudImg, bgFull, bgFar, bgMid, bgSky, MINER_HI, MINER_CH, minerCache, chestTile, caveBack, caveTop, caveBot, wangTiles, wangBlock, treeImgs, dirtOver, gasTile, ladderTile, PLAYER_IMG, MECH_IMG, clearPlayerCache } from "./sprites.ts";
+import { ICON, oreIcon, ORE_SPR, dirtTiles, backTiles, grassTiles, decoTiles, hardTiles, stoneTiles, cracks, bedrock, sunImg, cloudImg, bgFull, bgFar, bgMid, bgSky, MINER_HI, MINER_CH, minerCache, chestTile, caveBack, caveTop, caveBot, wangTiles, wangBlock, treeImgs, dirtOver, gasTile, MON_IMG, ladderTile, PLAYER_IMG, MECH_IMG, clearPlayerCache } from "./sprites.ts";
 import { ITEM_ICON } from "./itemIcons.ts";
 import { CAT_IMG, GARAGE_IMG, SIGN_IMG, TAB_IMG, UIK, plinthTop, plinthLow } from "./buildings.ts";
 import { barIcon, furnaceImg } from "../systems/furnace.ts";
@@ -50,6 +50,7 @@ export function assetTable() {
   t["sky/bg_full.png"] = () => bgFull; t["sky/bg_far.png"] = () => bgFar; t["sky/bg_mid.png"] = () => bgMid; t["sky/bg_sky.png"] = () => bgSky;
   t["tiles/chest.png"] = () => chestTile;
   t["tiles/gas.png"] = () => gasTile;
+  for (const k in MON_IMG) t["monsters/" + k + ".png"] = () => MON_IMG[k];
   t["tiles/ladder.png"] = () => ladderTile;
   for (const k in PLAYER_IMG) t["player/" + k + ".png"] = () => PLAYER_IMG[k];   // 광부 시트 (몸 · 곡괭이 · 백팩 로켓)
   for (const k in MECH_IMG) t["mech/" + k + ".png"] = () => MECH_IMG[k];          // 로봇 탈것 시트 (PixelLab 원본으로 만듦)
