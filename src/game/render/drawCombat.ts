@@ -3,9 +3,13 @@ import "../systems/combat.ts";   // 실행 순서 보장: 바로 앞 모듈을 �
 import { HH, SURF, T } from "../core/config.ts";
 import { P } from "../core/player.ts";
 import { S } from "../core/state.ts";
-import { ATTR_COL, ATTR_NAME, beams, corpses, eshots, gunNow, mons, pshots, zones } from "../systems/combat.ts";
+import { ATTR_COL, ATTR_NAME, beams, corpses, eshots, fxs, gunNow, mons, pshots, zones } from "../systems/combat.ts";
 import { ctx, txt } from "./util.ts";
-import { MON_IMG } from "../art/sprites.ts";
+import { MON_IMG, FX_IMG } from "../art/sprites.ts";
+import { ITEM_ICON } from "../art/itemIcons.ts";
+import { STAT } from "../core/stats.ts";
+// 무기 그림 속 총구 방향(라디안, 0 = 오른쪽 · 음수 = 위로). 새 그림을 넣으면 여기도 맞출 것
+const GUN_BASE = { gun0: -0.3, gun1: 0.05, gun2: -0.85, gun3: -0.85, gun6: 0, gun7: 0.78, gun8: -0.78 };
 
 // =====================================================================
 //  몬스터 · 탄 · 위험 표시 그리기 (2026-12-02). 모양은 임시(도형) — 디자인은 나중에 PNG 로 갈아끼움
@@ -14,7 +18,17 @@ const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return "rgba(" 
 function drawZone(z, camX, camY) {
   const x = z.x - camX, y = z.y - camY, tele = z.delay > 0, pulse = 0.5 + 0.5 * Math.sin(S.animT * 14);
   ctx.save();
-  if (z.k === "fire") { ctx.fillStyle = rgba("#ff8a1f", 0.35 + 0.15 * pulse); ctx.beginPath(); ctx.arc(x, y, z.r, 0, 6.283); ctx.fill(); ctx.restore(); return; }
+  if (z.k === "fire") {
+    const fi = FX_IMG.fire, left = z.dur - z.t;
+    ctx.globalAlpha = Math.max(0, Math.min(1, left / 0.5));                    // 끝나기 0.5초 전부터 사그라듦
+    if (fi && fi.width > 1) {                                                  // 불꽃 그림을 장판 너비만큼 나란히 (프레임을 서로 엇갈리게 돌림)
+      const n = Math.max(2, Math.ceil(z.r * 2 / 30)), base = y + z.r * 0.4;
+      ctx.fillStyle = rgba("#ff8a1f", 0.16 + 0.06 * pulse); ctx.beginPath(); ctx.ellipse(x, base - 6, z.r, z.r * 0.45, 0, 0, 6.283); ctx.fill();
+      ctx.imageSmoothingEnabled = false;
+      for (let i = 0; i < n; i++) { const px = x - z.r + (i + 0.5) * (z.r * 2 / n), f = (Math.floor(S.animT * 9) + i * 3) % 4; ctx.drawImage(fi, f * 32, 0, 32, 32, Math.round(px - 24), Math.round(base - 46), 48, 48); }
+    } else { ctx.fillStyle = rgba("#ff8a1f", 0.35 + 0.15 * pulse); ctx.beginPath(); ctx.arc(x, y, z.r, 0, 6.283); ctx.fill(); }
+    ctx.restore(); return;
+  }
   const fill = tele ? rgba(z.col, 0.16 + 0.1 * pulse) : rgba(z.col, 0.55), line = tele ? rgba(z.col, 0.85) : rgba("#ffffff", 0.9);
   ctx.fillStyle = fill; ctx.strokeStyle = line; ctx.lineWidth = 2;
   if (z.k === "c") { ctx.beginPath(); ctx.arc(x, y, z.r, 0, 6.283); ctx.fill(); ctx.stroke(); }
@@ -96,6 +110,12 @@ export function drawCombat(camX, camY, vw, vh) {
     ctx.save(); ctx.imageSmoothingEnabled = false; ctx.globalAlpha = Math.max(0, Math.min(1, (0.7 - c.t) / 0.2));
     ctx.drawImage(dimg, fi * FS, 0, FS, FS, Math.round(c.x - camX - 18 * k), Math.round(c.y - camY + c.h / 2 - 30 * k), Math.round(FS * k), Math.round(FS * k)); ctx.restore();
   }
+  for (const f of fxs) {                                              // 총구 불꽃 · 맞음 · 폭발: 프레임 그림 재생
+    const img = FX_IMG[f.k]; if (!img || img.width <= 1) continue;
+    const FS = img.height, n = Math.max(1, Math.round(img.width / FS)), fi = Math.min(n - 1, Math.floor(f.t / f.dur * n)), sz = FS * f.sc;
+    ctx.save(); ctx.imageSmoothingEnabled = false; ctx.translate(Math.round(f.x - camX), Math.round(f.y - camY)); if (f.a) ctx.rotate(f.a);
+    ctx.drawImage(img, fi * FS, 0, FS, FS, Math.round(-sz / 2), Math.round(-sz / 2), Math.round(sz), Math.round(sz)); ctx.restore();
+  }
   for (const s of eshots) {
     const x = s.x - camX, y = s.y - camY;
     ctx.fillStyle = s.col; ctx.beginPath(); ctx.arc(x, y, s.r, 0, 6.283); ctx.fill();
@@ -115,7 +135,16 @@ export function drawCombat(camX, camY, vw, vh) {
   // 내 무기: 몸 옆에 작은 총 (조준 방향)
   const g = gunNow();
   if (g && P.dead <= 0 && Math.floor(P.y / T) >= SURF && !P.mech) {
-    const a = S.fireBlink > 0 || S.aimA !== undefined ? (S.aimA || 0) : 0, x = P.x - camX, y = P.y - camY - 2;
+    const a = S.fireBlink > 0 || S.aimA !== undefined ? (S.aimA || 0) : 0, x = P.x - camX, y = P.y - camY - 2, gid = STAT.gunId;
+    const art = GUN_BASE[gid] !== undefined && ITEM_ICON[gid];
+    if (art) {                                                         // PixelLab 무기 그림: 총구 방향(그림 속 각도 GUN_BASE)을 조준 방향에 맞춰 돌림
+      const base = GUN_BASE[gid], left = Math.cos(a) < 0;
+      ctx.save(); ctx.translate(x + Math.cos(a) * 11, y + Math.sin(a) * 11); ctx.imageSmoothingEnabled = false;
+      ctx.rotate(left ? a - (Math.PI - base) : a - base); if (left) ctx.scale(-1, 1);
+      ctx.drawImage(art, -art.width / 2, -art.height / 2); ctx.restore();
+      if (S.fireBlink > 0) { ctx.fillStyle = "#ffe066"; ctx.beginPath(); ctx.arc(x + Math.cos(a) * 28, y + Math.sin(a) * 28, 6, 0, 6.283); ctx.fill(); }
+      return;
+    }
     ctx.save(); ctx.translate(x, y);
     const flip = Math.cos(a) < 0; ctx.rotate(flip ? a - Math.PI : a); if (flip) ctx.scale(-1, 1); ctx.scale(1, 1);
     ctx.fillStyle = "#14151f"; ctx.fillRect(4, -4, 22, 8); ctx.fillStyle = g.col; ctx.fillRect(6, -3, 18, 5); ctx.fillStyle = "#6b7080"; ctx.fillRect(4, 2, 6, 6);
@@ -128,9 +157,10 @@ export function drawCombatHUD(vw, vh) {
   if (S.state !== "play") return;
   const pw = P.powder || 0;
   if (pw > 0 || (P.bp && Object.keys(P.bp).length)) {
-    const s = "화약 " + pw;
-    ctx.fillStyle = "rgba(20,21,31,0.75)"; ctx.fillRect(Math.round(vw / 2 - 42), 6, 84, 20);
-    txt(s, Math.round(vw / 2), 9, "#ffd34d", 12, "center");
+    const s = "화약 " + pw, pimg = FX_IMG.powder, hasI = pimg && pimg.width > 1;
+    ctx.fillStyle = "rgba(20,21,31,0.75)"; ctx.fillRect(Math.round(vw / 2 - 48), 6, 96, 24);
+    if (hasI) { ctx.imageSmoothingEnabled = true; ctx.drawImage(pimg, Math.round(vw / 2 - 44), 7, 22, 22); }
+    txt(s, Math.round(vw / 2 + (hasI ? 12 : 0)), 12, "#ffd34d", 12, "center");
   }
   const bb = S.bossBar;
   if (bb && bb.m.hp > 0) {

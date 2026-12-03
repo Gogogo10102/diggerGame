@@ -50,7 +50,7 @@ export const MON = {
   dragon: { name: "용골 드래곤", boss: true, hp: 40, sz: [150, 100], spd: 0.9, weak: "fire", col: ["#d8ccae", "#8c8068", "#ff5a4a"], pats: ["sweep", "rain", "fan", "jump"], shape: "long" },
   voidheart: { name: "공허의 심장", boss: true, hp: 40, sz: [120, 120], spd: 0.6, weak: "blast", col: ["#3a2a6a", "#14101f", "#c070ff"], pats: ["laser", "rain", "jump", "heads", "summon"], mins: "eye", float: true, shape: "eye" },
 };
-export const mons = [], pshots = [], eshots = [], zones = [], beams = [], corpses = [];   // corpses = 죽는 모습(그림 프레임) 재생 중인 것
+export const mons = [], pshots = [], eshots = [], zones = [], beams = [], corpses = [], fxs = [];   // corpses = 죽는 모습(그림 프레임) 재생 중인 것
 const act = new Map();                                              // 번호 → 지금 나와 있는 몬스터
 S.slowT = 0; S.gunCd = 0; S.spawnT = 0; S.bossBar = null; S.fireBlink = 0;
 const rnd = Math.random;
@@ -110,7 +110,7 @@ function removeMon(i, quiet) {
   if (m.key !== null && m.key !== undefined && act.get(m.key) === m) act.delete(m.key);
   if (!quiet) return;
 }
-export function clearMonsters() { mons.length = 0; act.clear(); pshots.length = 0; eshots.length = 0; zones.length = 0; beams.length = 0; corpses.length = 0; S.bossBar = null; }
+export function clearMonsters() { mons.length = 0; act.clear(); pshots.length = 0; eshots.length = 0; zones.length = 0; beams.length = 0; corpses.length = 0; fxs.length = 0; S.bossBar = null; }
 // 이미 잡은 보스의 돌 마개가 남아 있으면 열어 줌
 function bossGateCheck(li) {
   if (!P.kills["b" + li]) return;
@@ -407,6 +407,7 @@ function pickTarget(range) {
 function fireGun(g, tg) {
   const lv = gunMult((P.gunLv || {})[STAT.gunId]), ox = pcx(), oy = pcy() - 4, dmg = g.dmg * lv;
   const a = Math.atan2(tg.y - oy, tg.x - ox);
+  fxs.push({ k: "muzzle", x: ox + Math.cos(a) * 26, y: oy + Math.sin(a) * 26, a, t: 0, dur: 0.1, sc: g.kind === "shotgun" || g.kind === "missile" ? 1.3 : 0.9 });
   S.fireBlink = 0.08; S.aimA = a; S.aimT = S.animT; P.facing = tg.x >= ox ? 1 : -1;
   sfx("gun", { pitch: g.kind === "beam" ? 0.6 : g.kind === "shotgun" ? 0.7 : g.rate > 5 ? 1.3 : 1 });
   switch (g.kind) {
@@ -444,6 +445,7 @@ function fireGun(g, tg) {
   }
 }
 function explodeAt(s, g) {
+  fxs.push({ k: "boom", x: s.x, y: s.y, a: 0, t: 0, dur: 0.6, sc: Math.max(1.5, (s.aoe || 2 * T) * 2.3 / 32) });
   for (let k = 0; k < 16; k++) spawn(s.x, s.y, (rnd() - 0.5) * 360, (rnd() - 0.5) * 360, 0.4, k % 2 ? "#ff8a1f" : "#ffe066", 5, 0);
   sfx("boom", { vol: 0.3 });
   for (const m of mons.slice()) if (m.hp > 0 && !m.hidden && Math.hypot(m.x - s.x, m.y - s.y) < s.aoe + Math.max(m.w, m.h) / 2) hitMon(m, s.dmg, s.attr);
@@ -466,10 +468,10 @@ function updatePshots(dt) {
     if (hitM) {
       if (s.kind === "m") { explodeAt(s); end = true; }
       else if (s.kind === "lob") end = true;
-      else { hitMon(hitM, s.dmg, s.attr, { slow: s.slow }); for (let k = 0; k < 3; k++) spawn(s.x, s.y, (rnd() - 0.5) * 160, (rnd() - 0.5) * 160, 0.25, hitM.def.col[0], 3, 0); end = true; }
+      else { fxs.push({ k: s.attr === "ice" || s.slow ? "hit_ice" : s.attr === "elec" ? "hit_elec" : "hit", x: s.x, y: s.y, a: 0, t: 0, dur: 0.24, sc: 0.9 }); hitMon(hitM, s.dmg, s.attr, { slow: s.slow }); for (let k = 0; k < 3; k++) spawn(s.x, s.y, (rnd() - 0.5) * 160, (rnd() - 0.5) * 160, 0.25, hitM.def.col[0], 3, 0); end = true; }
     }
     if (end) {
-      if (s.kind === "lob") { if (hitM) hitMon(hitM, s.dmg * 0.6, s.attr); { zones.push({ k: "fire", x: s.x - s.vx * dt, y: s.y - s.vy * dt, r: 1.1 * T, delay: 0, dur: 3, dmg: s.dmg, t: 0, tick: 0, once: false, done: false, col: "#ff8a1f", mine: true, attr: s.attr }); sfx("boom", { vol: 0.2, pitch: 1.6 }); } }
+      if (s.kind === "lob") { fxs.push({ k: "boom", x: s.x, y: s.y, a: 0, t: 0, dur: 0.45, sc: 1.8 }); if (hitM) hitMon(hitM, s.dmg * 0.6, s.attr); { zones.push({ k: "fire", x: s.x - s.vx * dt, y: s.y - s.vy * dt, r: 1.1 * T, delay: 0, dur: 3, dmg: s.dmg, t: 0, tick: 0, once: false, done: false, col: "#ff8a1f", mine: true, attr: s.attr }); sfx("boom", { vol: 0.2, pitch: 1.6 }); } }
       if (s.kind === "m" && !hitM) explodeAt(s);
       pshots.splice(i, 1);
     }
@@ -488,6 +490,7 @@ function updateFire(dt) {
 
 // ---- 메인 갱신 (update.ts 가 매 스텝 부름) ----
 export function updateCombat(dt) {
+  for (let i = fxs.length - 1; i >= 0; i--) { fxs[i].t += dt; if (fxs[i].t > fxs[i].dur) fxs.splice(i, 1); }
   for (let i = corpses.length - 1; i >= 0; i--) { corpses[i].t += dt; if (corpses[i].t > 0.7) corpses.splice(i, 1); }
   if (S.slowT > 0) S.slowT -= dt;
   if (S.fireBlink > 0) S.fireBlink -= dt;
